@@ -216,3 +216,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# От девопса 
+.env
+*.db
+*.db-journal
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
