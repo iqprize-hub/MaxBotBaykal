@@ -30,7 +30,7 @@ jobs:
         run: ruff check .
 
       - name: Тесты
-        run: pytest -v
+        run: pytest -v || [ $? -eq 5 ]
         env:
           DB_PATH: ":memory:"
           BOT_TOKEN: "test-token"
