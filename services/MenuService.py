@@ -1,6 +1,13 @@
-from dto import Page,MenuSectionDTO, BlockDTO, BlockDetailDTO, BlockCreateDTO, BlockUpdateDTO, SectionCreateDTO, SectionUpdateDTO, MenuKind
+from dto import (
+    BlockCreateDTO, BlockDetailDTO, BlockDTO, BlockUpdateDTO,
+    MenuKind, MenuSectionDTO, Page, SectionCreateDTO, SectionUpdateDTO,
+)
+from errors.exceptions import (
+    AdminAuthorizationFailedError, BlockNotFoundError,
+    InvalidArgumentError, InvalidBlockDetailError, InvalidBlockError,
+    InvalidMenuError, SectionNotFoundError, SectionOperationError,
+)
 from repositories import SectionsRepository
-from errors.exceptions import InvalidMenuError, InvalidBlockError, InvalidBlockDetailError, AdminAuthorizationFailedError, BlockNotFoundError, SectionOperationError, SectionNotFoundError, InvalidArgumentError
 from services import AdminFilter
 
 
