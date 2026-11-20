@@ -33,7 +33,7 @@ class ReferenceService:
         if not items:
             raise InvalidReferenceError(f"{entity} reference is empty")
         for item in items:
-            if item.id <= 0:
+            if item.id < 0:
                 raise InvalidReferenceError(f"invalid {entity} id", item.id)
             if not item.name.strip():
                 raise InvalidReferenceError(f"empty {entity} name", item.id)
