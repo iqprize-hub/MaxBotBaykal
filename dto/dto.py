@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Generic, TypeVar
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 T = TypeVar('T')
 
 # Лимиты под ограничения сообщений MAX (текст сообщения до 4000 символов)
