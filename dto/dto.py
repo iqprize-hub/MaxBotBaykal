@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Generic, TypeVar
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 T = TypeVar('T')
 
 # Лимиты под ограничения сообщений MAX (текст сообщения до 4000 символов)
@@ -66,10 +66,20 @@ class BlockUpdateDTO(BaseModel):
     """Частичное изменение блока. Что не передано, то не меняется.
     None допустим только для source_url и region_id (очистка:
     убрать источник / сделать блок общероссийским)."""
+    id: int
     title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
     body: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX)
     source_url: str | None = Field(default=None, max_length=URL_MAX)
     region_id: int | None = None
+
+class SectionCreateDTO(BaseModel):
+    """Создание секции"""
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
+
+class SectionUpdateDTO(BaseModel):
+    """Частичное изменение блока. Что не передано, то не меняется"""
+    id: int
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
 
 # --- Проекты (предложенные, одобренные, отклонённые) ---
 class ProjectCreateDTO(BaseModel):
