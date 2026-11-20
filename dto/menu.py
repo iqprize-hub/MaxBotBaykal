@@ -1,0 +1,65 @@
+from enum import StrEnum
+from pydantic import BaseModel, Field
+from dto.common import (
+    ReadDTO, TEXT_MAX, TITLE_MAX, URL_MAX,
+)
+
+
+# --- Меню и информационные блоки ---
+class MenuKind(StrEnum):
+    CONTENT = 'content'                  # обычный раздел с блоками
+    BEST_PRACTICES = 'best_practices'    # «Лучшие практики» (системный)
+    MY_REGION = 'my_region'              # «Возможности в моем регионе» (системный)
+    ASK_QUESTION = 'ask_question'        # «Задать вопрос» (системный)
+    
+
+class MenuSectionDTO(ReadDTO):
+    """Кнопка главного меню."""
+    id: int
+    title: str
+    kind: MenuKind
+
+
+class BlockDTO(ReadDTO):
+    """Кнопка внутри раздела (заголовок блока)."""
+    id: int
+    title: str
+
+
+class BlockDetailDTO(ReadDTO):
+    """Подробная информация блока."""
+    block_id: int
+    title: str
+    body: str
+    source_url: str | None = None
+    region_id: int | None = None       # None = вся Россия
+
+
+class BlockCreateDTO(BaseModel):
+    menu_section_id: int
+    title: str = Field(min_length=1, max_length=TITLE_MAX)
+    body: str = Field(min_length=1, max_length=TEXT_MAX)
+    source_url: str | None = Field(default=None, max_length=URL_MAX)
+    region_id: int | None = None       # None = вся Россия
+
+
+class BlockUpdateDTO(BaseModel):
+    """Частичное изменение блока. Что не передано, то не меняется.
+    None допустим только для source_url и region_id (очистка:
+    убрать источник / сделать блок общероссийским)."""
+    id: int
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
+    body: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX)
+    source_url: str | None = Field(default=None, max_length=URL_MAX)
+    region_id: int | None = None
+
+
+class SectionCreateDTO(BaseModel):
+    """Создание секции"""
+    title: str = Field(default=None, min_length=1, max_length=TITLE_MAX)
+
+
+class SectionUpdateDTO(BaseModel):
+    """Частичное изменение блока. Что не передано, то не меняется"""
+    id: int
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
