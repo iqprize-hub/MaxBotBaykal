@@ -8,13 +8,13 @@ from errors.exceptions import (
     InvalidMenuError, SectionNotFoundError, SectionOperationError,
 )
 from repositories import SectionsRepository
-from services import AdminFilter
+from services import AdminService
 
 
 class MenuService:
     _BLOCK_HOLDER_KINDS = frozenset({MenuKind.CONTENT, MenuKind.MY_REGION})
     
-    def __init__(self, admin_filter: AdminFilter, repository: SectionsRepository, page_size: int):
+    def __init__(self, admin_filter: AdminService, repository: SectionsRepository, page_size: int):
         self._admin_filter = admin_filter
         self._repository = repository
         self._page_size = page_size
