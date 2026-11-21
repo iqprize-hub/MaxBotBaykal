@@ -24,6 +24,12 @@ class InvalidArgumentError(ArgumentError):
 class AdminAuthorizationFailedError(Forbidden):
     """Пользователь - не админ"""
 
+class AdminsNotFoundError(NotFound):
+    """Не найдено пользователей-администраторов"""
+    
+class AdminRemoveError(OperationError):
+    """Ошибка удаления админа"""
+
 class InvalidReferenceError(DataIntegrityError):
     def __init__(self, reason: str, item_id: int | None = None):
         self.reason = reason
@@ -36,14 +42,11 @@ class InvalidMenuError(DataIntegrityError):
 class BlockNotFoundError(NotFound):
     """Блок не был найден"""
     
-# class BlockOperationError(OperationError):
-#     """Ошибка операций с блоками"""
-    
 class InvalidBlockError(DataIntegrityError):
     """Блок не соответствует ожиданиям"""
     
 class InvalidBlockDetailError(DataIntegrityError):
-    """Блок информации не найден"""
+    """Блок информации не соответствует ожиданиям"""
     
 class SectionOperationError(OperationError):
     """Ошибка операции с секциями"""
