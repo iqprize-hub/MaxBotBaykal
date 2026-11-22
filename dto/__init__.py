@@ -7,7 +7,7 @@ from dto.menu import (
     MenuKind, MenuSectionDTO, SectionCreateDTO, SectionUpdateDTO,
 )
 from dto.project import ProjectCreateDTO, ProjectDTO
-from dto.question import QuestionCreateDTO, QuestionDTO
+from dto.question import QuestionCreateDTO, QuestionDTO, AnswerResult
 
 
 __all__ = [
@@ -16,5 +16,5 @@ __all__ = [
     "BlockCreateDTO", "BlockDetailDTO", "BlockDTO", "BlockUpdateDTO",
     "MenuKind", "MenuSectionDTO", "SectionCreateDTO", "SectionUpdateDTO",
     "ProjectCreateDTO", "ProjectDTO",
-    "QuestionCreateDTO", "QuestionDTO"
+    "QuestionCreateDTO", "QuestionDTO", "AnswerResult"
 ]
