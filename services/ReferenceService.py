@@ -1,4 +1,4 @@
-from dto import RefItemDTO
+from dto import RefItemDTO, RefKind
 from repositories import ReferenceRepository
 from errors.exceptions import InvalidReferenceError
 from collections.abc import Awaitable, Callable
@@ -10,16 +10,16 @@ class ReferenceService:
         self._cache: dict[str, list[RefItemDTO]] = {}
     
     async def regions(self) -> list[RefItemDTO]:
-        return await self._get("region", self._repository.get_regions)
+        return await self._get(RefKind.REGION, self._repository.get_regions)
 
     async def legal_forms(self) -> list[RefItemDTO]:
-        return await self._get("legal form", self._repository.get_legal_forms)
+        return await self._get(RefKind.LEGAL_FORM, self._repository.get_legal_forms)
 
     async def activity_kinds(self) -> list[RefItemDTO]:
-        return await self._get("activity kind", self._repository.get_activity_kinds)
+        return await self._get(RefKind.ACTIVITY_KIND, self._repository.get_activity_kinds)
     
     async def stages(self) -> list[RefItemDTO]:
-        return await self._get("stage", self._repository.get_stages)
+        return await self._get(RefKind.STAGE, self._repository.get_stages)
     
     async def _get(self, entity: str, fetch: Callable[[], Awaitable[list[RefItemDTO]]]) -> list[RefItemDTO]:
         if entity not in self._cache:
@@ -37,3 +37,18 @@ class ReferenceService:
                 raise InvalidReferenceError(f"invalid {entity} id", item.id)
             if not item.name.strip():
                 raise InvalidReferenceError(f"empty {entity} name", item.id)
+            
+    async def item_exists_by_id(self, target_id: int, item_kind: RefKind) -> bool:
+        fetchers = {
+            RefKind.REGION: self.regions,
+            RefKind.LEGAL_FORM: self.legal_forms,
+            RefKind.ACTIVITY_KIND: self.activity_kinds,
+            RefKind.STAGE: self.stages 
+        }
+        
+        fetch = fetchers.get(item_kind)
+        if fetch is None:
+            raise InvalidReferenceError(f"Unknown reference type {item_kind}")
+        
+        items = await fetch()
+        return any(item.id == target_id for item in items)
