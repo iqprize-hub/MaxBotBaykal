@@ -14,8 +14,8 @@ from services import AdminService
 class MenuService:
     _BLOCK_HOLDER_KINDS = frozenset({MenuKind.CONTENT, MenuKind.MY_REGION})
     
-    def __init__(self, admin_filter: AdminService, repository: SectionRepository, page_size: int):
-        self._admin_filter = admin_filter
+    def __init__(self, admin_service: AdminService, repository: SectionRepository, page_size: int):
+        self.admin_service = admin_service
         self._repository = repository
         self._page_size = page_size
         
@@ -114,7 +114,7 @@ class MenuService:
             raise SectionOperationError("Section cannot hold blocks")
     
     async def _ensure_admin(self, admin_id: int) -> None:
-        if not await self._admin_filter.is_admin(admin_id):
+        if not await self.admin_service.is_admin(admin_id):
             raise AdminAuthorizationFailedError("User is not admin")
         
     async def _ensure_block(self, block_id: int) -> None:
