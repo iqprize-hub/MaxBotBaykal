@@ -20,13 +20,13 @@ class ProjectCreateDTO(BaseModel):
 class ProjectDTO(ReadDTO):
     id: int
     author_user_id: int
-    title: str
-    description: str
-    url: str | None
+    title: str = Field(min_length=1, max_length=TITLE_MAX)
+    description: str = Field(min_length=1, max_length=TEXT_MAX)
+    url: str | None = Field(default=None, max_length=URL_MAX)
     region: str                 # названия из справочников, для показа
     legal_form: str
     activity_kind: str
     stage: str
-    photo_tokens: list[str]
+    photo_tokens: list[str] = Field(default_factory=list, max_length=10)
     moderation_status: ModerationStatus
     created_at: datetime
