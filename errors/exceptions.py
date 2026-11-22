@@ -53,3 +53,6 @@ class SectionOperationError(OperationError):
     
 class SectionNotFoundError(NotFound):
     """Секция не найдена"""
+    
+class ProjectNotFoundError(NotFound):
+    """Проект не был найден"""
