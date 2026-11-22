@@ -56,3 +56,10 @@ class SectionNotFoundError(NotFound):
     
 class ProjectNotFoundError(NotFound):
     """Проект не был найден"""
+    
+class QuestionNotFoundError(NotFound):
+    """Обращение не было найдено"""
+    
+class QuestionOperationError(OperationError):
+    """Ошибка операции с вопросами пользователей"""
+    
