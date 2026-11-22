@@ -1,6 +1,6 @@
 from dto.common import (
     ModerationStatus, Page, ReadDTO, RefItemDTO,
-    TEXT_MAX, TITLE_MAX, URL_MAX,
+    RefKind, TEXT_MAX, TITLE_MAX, URL_MAX,
 )
 from dto.menu import (
     BlockCreateDTO, BlockDetailDTO, BlockDTO, BlockUpdateDTO,
@@ -12,7 +12,7 @@ from dto.question import QuestionCreateDTO, QuestionDTO
 
 __all__ = [
     "ModerationStatus", "Page", "ReadDTO", "RefItemDTO",
-    "TITLE_MAX", "TEXT_MAX", "URL_MAX",
+    "RefKind", "TITLE_MAX", "TEXT_MAX", "URL_MAX",
     "BlockCreateDTO", "BlockDetailDTO", "BlockDTO", "BlockUpdateDTO",
     "MenuKind", "MenuSectionDTO", "SectionCreateDTO", "SectionUpdateDTO",
     "ProjectCreateDTO", "ProjectDTO",

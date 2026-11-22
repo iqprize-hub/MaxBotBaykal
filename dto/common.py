@@ -4,6 +4,8 @@ from pydantic import BaseModel, ConfigDict
 
 T = TypeVar("T")
 
+# Ограничение размера страницы
+PAGE_MAX = 10
 
 # Лимиты под ограничения сообщений MAX (текст сообщения до 4000 символов)
 TITLE_MAX = 200
@@ -32,3 +34,9 @@ class Page(BaseModel, Generic[T]):
 class RefItemDTO(ReadDTO):
     id: int
     name: str
+    
+class RefKind(StrEnum):
+    REGION = 'region'
+    LEGAL_FORM = 'legal_form'
+    ACTIVITY_KIND = 'activity_kind'
+    STAGE = 'stage'
