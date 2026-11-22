@@ -7,14 +7,14 @@ from errors.exceptions import (
     InvalidArgumentError, InvalidBlockDetailError, InvalidBlockError,
     InvalidMenuError, SectionNotFoundError, SectionOperationError,
 )
-from repositories import SectionsRepository
+from repositories import SectionRepository
 from services import AdminService
 
 
 class MenuService:
     _BLOCK_HOLDER_KINDS = frozenset({MenuKind.CONTENT, MenuKind.MY_REGION})
     
-    def __init__(self, admin_filter: AdminService, repository: SectionsRepository, page_size: int):
+    def __init__(self, admin_filter: AdminService, repository: SectionRepository, page_size: int):
         self._admin_filter = admin_filter
         self._repository = repository
         self._page_size = page_size
@@ -45,14 +45,6 @@ class MenuService:
         self._blocks_validate(items, total, page)
             
         return Page(items=items, total=total, page=page, page_size=self._page_size)
-    
-    @staticmethod
-    def _blocks_validate(items: list[BlockDTO], total: int, page: int) -> None:
-        if total > 0 and not items and page == 0:
-            raise InvalidBlockError("block is empty")
-        for item in items:
-            if not item.title.strip():
-                raise InvalidBlockError(f"block item {item.id} has empty name")
     
     async def block_detail(self, block_id: int) -> BlockDetailDTO:
         block_detail = await self._repository.block_detail(block_id)
@@ -95,6 +87,16 @@ class MenuService:
         await self._repository.delete_block(block_id)
     
     # Вспомогательные методы
+    @staticmethod
+    def _blocks_validate(items: list[BlockDTO], total: int, page: int) -> None:
+        if total > 0 and not items:
+            if page == 0:
+                raise InvalidBlockError("Страница пустая")
+            raise InvalidArgumentError("Некорректный номер страницы")
+        for item in items:
+            if not item.title.strip():
+                raise InvalidBlockError(f"block item {item.id} has empty name")
+    
     async def _get_section(self, section_id: int) -> MenuSectionDTO:
         section = await self._repository.get_section(section_id)
         if section is None:
