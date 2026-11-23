@@ -1,6 +1,6 @@
 from dto import RefItemDTO, RefKind
 from repositories import ReferenceRepository
-from errors.exceptions import InvalidReferenceError
+from exceptions import InvalidReferenceError
 from collections.abc import Awaitable, Callable
 
 

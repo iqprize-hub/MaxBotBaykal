@@ -1,5 +1,5 @@
 from dto import QuestionCreateDTO, QuestionDTO, Page, AnswerResult, TEXT_MAX
-from errors.exceptions import InvalidArgumentError, QuestionNotFoundError, QuestionOperationError, AdminAuthorizationFailedError, InvalidBlockError
+from exceptions.exceptions import InvalidArgumentError, QuestionNotFoundError, QuestionOperationError, AdminAuthorizationFailedError, InvalidBlockError
 from services import AdminService
 from repositories.QuestionRepository import QuestionRepository
 

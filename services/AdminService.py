@@ -1,7 +1,7 @@
 import asyncio
 
 from repositories import AdminRepository
-from errors import AdminsNotFoundError, AdminRemoveError
+from exceptions import AdminsNotFoundError, AdminRemoveError
 
 
 class AdminService:

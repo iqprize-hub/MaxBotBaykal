@@ -2,7 +2,7 @@ from dto import (
     BlockCreateDTO, BlockDetailDTO, BlockDTO, BlockUpdateDTO,
     MenuKind, MenuSectionDTO, Page, SectionCreateDTO, SectionUpdateDTO,
 )
-from errors.exceptions import (
+from exceptions.exceptions import (
     AdminAuthorizationFailedError, BlockNotFoundError,
     InvalidArgumentError, InvalidBlockDetailError, InvalidBlockError,
     InvalidMenuError, SectionNotFoundError, SectionOperationError,
