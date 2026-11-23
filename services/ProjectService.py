@@ -2,7 +2,7 @@ from dto import (
     RefKind, ProjectCreateDTO, ProjectDTO, 
     ModerationStatus, Page
 )
-from exceptions.exceptions import (
+from exceptions import (
     InvalidArgumentError, AdminAuthorizationFailedError, 
     InvalidBlockError, ProjectNotFoundError
 )
