@@ -56,7 +56,7 @@ class BlockUpdateDTO(BaseModel):
 
 class SectionCreateDTO(BaseModel):
     """Создание секции"""
-    title: str = Field(default=None, min_length=1, max_length=TITLE_MAX)
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
 
 
 class SectionUpdateDTO(BaseModel):
