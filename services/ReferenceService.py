@@ -31,12 +31,12 @@ class ReferenceService:
     @staticmethod
     def _validate(items: list[RefItemDTO], entity: str) -> None:
         if not items:
-            raise InvalidReferenceError(f"{entity} reference is empty")
+            raise InvalidReferenceError(f"{entity} референс пустой")
         for item in items:
             if item.id < 0:
-                raise InvalidReferenceError(f"invalid {entity} id", item.id)
+                raise InvalidReferenceError(f"Некорректный id у референса {entity}", item.id)
             if not item.name.strip():
-                raise InvalidReferenceError(f"empty {entity} name", item.id)
+                raise InvalidReferenceError(f"У реферернса {entity} пустое имя", item.id)
             
     async def item_exists_by_id(self, target_id: int, item_kind: RefKind) -> bool:
         fetchers = {
@@ -48,7 +48,7 @@ class ReferenceService:
         
         fetch = fetchers.get(item_kind)
         if fetch is None:
-            raise InvalidReferenceError(f"Unknown reference type {item_kind}")
+            raise InvalidReferenceError(f"Неизвестный тип референса {item_kind}")
         
         items = await fetch()
         return any(item.id == target_id for item in items)
