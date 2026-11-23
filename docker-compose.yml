@@ -13,5 +13,21 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Включить при переходе на webhook (вместе с Caddyfile ниже)
+  # caddy:
+  #   image: caddy:2
+  #   restart: unless-stopped
+  #   depends_on:
+  #     - bot
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy-data:/data
+  #     - caddy-config:/config
+
 volumes:
   bot-data:
+  # caddy-data:
+  # caddy-config:
