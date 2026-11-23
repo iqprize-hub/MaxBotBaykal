@@ -4,12 +4,14 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 # Пользователь без прав root
+
 RUN useradd --create-home --uid 1000 bot
 
 WORKDIR /app
 
 # Сначала зависимости: слой кэшируется, пока requirements.txt не менялся
 COPY requirements.txt .
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lib/lists/*
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .

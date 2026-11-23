@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 jobs:
   test:
@@ -26,14 +27,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Линтер
-        run: ruff check .
+      - name: Линтер (стиль, имена, безопасность)
+        run: ruff check --output-format=github .
+
+      - name: Проверка форматирования
+        run: ruff format --check .
 
       - name: Тесты
-        run: pytest -v || [ $? -eq 5 ]
+        run: pytest -v
         env:
           DB_PATH: ":memory:"
-          BOT_TOKEN: "test-token"
+          MAX_BOT_TOKEN: "test-token"
 
   docker-build:
     runs-on: ubuntu-latest
@@ -43,19 +47,20 @@ jobs:
       - name: Собрать образ
         run: docker build -t max-bot .
 
+  # Включить, когда появятся сервер и секреты VPS_HOST, VPS_USER, VPS_SSH_KEY
   # deploy:
-  #   runs-on: ubuntu-latest
   #   needs: [test, docker-build]
   #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  #   runs-on: ubuntu-latest
   #   steps:
-  #     - name: Деплой на сервер по SSH
-  #       uses: appleboy/ssh-action@v1
+  #     - name: Деплой по SSH
+  #       uses: appleboy/ssh-action@v1.2.0
   #       with:
-  #         host: ${{ secrets.SSH_HOST }}
-  #         username: ${{ secrets.SSH_USER }}
-  #         key: ${{ secrets.SSH_KEY }}
+  #         host: ${{ secrets.VPS_HOST }}
+  #         username: ${{ secrets.VPS_USER }}
+  #         key: ${{ secrets.VPS_SSH_KEY }}
   #         script: |
   #           cd /opt/max-bot
-  #           git pull
+  #           git pull origin main
   #           docker compose up -d --build
   #           docker image prune -f
