@@ -23,16 +23,16 @@ class MenuService:
     async def main_menu(self) -> list[MenuSectionDTO]:
         sections = await self._repository.get_main_menu()
         if not sections:
-            raise InvalidMenuError("Menu is empty")
+            raise InvalidMenuError("Меню пустая")
         for item in sections:
             if not item.title.strip():
-                raise InvalidMenuError(f"menu item {item.id} has empty name")
+                raise InvalidMenuError(f"У элемента меню с id {item.id} нет имени")
                 
         return sections
         
     async def section_blocks(self, section_id: int, page: int = 0) -> Page[BlockDTO]:
         if page < 0:
-            raise InvalidArgumentError("Invalid page")
+            raise InvalidArgumentError("Некорректный номер страницы")
         items, total = await self._repository.blocks(section_id, self._page_size, page * self._page_size)
         self._blocks_validate(items, total, page)
     
@@ -40,7 +40,7 @@ class MenuService:
     
     async def region_blocks(self, region_id: int, page: int = 0) -> Page[BlockDTO]:
         if page < 0:
-            raise InvalidArgumentError("Invalid page")
+            raise InvalidArgumentError("Некорректный номер страницы")
         items, total = await self._repository.get_by_region_blocks(region_id, self._page_size, page * self._page_size)
         self._blocks_validate(items, total, page)
             
@@ -49,11 +49,11 @@ class MenuService:
     async def block_detail(self, block_id: int) -> BlockDetailDTO:
         block_detail = await self._repository.block_detail(block_id)
         if block_detail is None:
-            raise BlockNotFoundError("Block detail not found")
+            raise BlockNotFoundError("Блок с информацией не найден")
         if not block_detail.title.strip():
-            raise InvalidBlockDetailError("Block detail title is empty")
+            raise InvalidBlockDetailError("Название блока пустое")
         if not block_detail.body.strip():
-            raise InvalidBlockDetailError("Block detail body is empty")
+            raise InvalidBlockDetailError("Блок не содержит информацию")
         return block_detail
 
     # для админов (права проверяются через AdminFilter)
@@ -95,28 +95,28 @@ class MenuService:
             raise InvalidArgumentError("Некорректный номер страницы")
         for item in items:
             if not item.title.strip():
-                raise InvalidBlockError(f"block item {item.id} has empty name")
+                raise InvalidBlockError(f"У блока с id {item.id} пустое имя")
     
     async def _get_section(self, section_id: int) -> MenuSectionDTO:
         section = await self._repository.get_section(section_id)
         if section is None:
-            raise SectionNotFoundError(f"Section {section_id} not found")
+            raise SectionNotFoundError(f"Секция с id {section_id} не найдена")
         return section
     
     async def _ensure_editable_section(self, section_id: int) -> None:
         current_section = await self._get_section(section_id)
         if current_section.kind != MenuKind.CONTENT:
-            raise SectionOperationError("Section is system")
+            raise SectionOperationError("Секция системная")
     
     async def _ensure_block_holder_section(self, section_id: int) -> None:
         current_section = await self._get_section(section_id)
         if current_section.kind not in self._BLOCK_HOLDER_KINDS:
-            raise SectionOperationError("Section cannot hold blocks")
+            raise SectionOperationError("Секция не содержит блоков")
     
     async def _ensure_admin(self, admin_id: int) -> None:
         if not await self.admin_service.is_admin(admin_id):
-            raise AdminAuthorizationFailedError("User is not admin")
+            raise AdminAuthorizationFailedError("Пользователь не является администратором")
         
     async def _ensure_block(self, block_id: int) -> None:
         if await self._repository.block_detail(block_id) is None:
-            raise BlockNotFoundError("Block doesn't exist")
+            raise BlockNotFoundError("Блока не существует")
