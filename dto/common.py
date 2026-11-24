@@ -1,5 +1,6 @@
 from enum import StrEnum
 from typing import Generic, TypeVar
+
 from pydantic import BaseModel, ConfigDict
 
 T = TypeVar("T")
@@ -12,6 +13,7 @@ TITLE_MAX = 200
 TEXT_MAX = 3500
 URL_MAX = 500
 
+
 class ReadDTO(BaseModel):
     """База для DTO чтения: неизменяемые, можно строить из ORM-объектов."""
     model_config = ConfigDict(frozen=True, from_attributes=True)
@@ -21,7 +23,7 @@ class ModerationStatus(StrEnum):
     PENDING = 'pending'      # на рассмотрении
     APPROVED = 'approved'    # одобрен (виден в «примерах успешных»)
     REJECTED = 'rejected'    # отклонён
-    
+
 
 class Page(BaseModel, Generic[T]):
     """Страница списка для пагинации кнопок."""
@@ -34,7 +36,8 @@ class Page(BaseModel, Generic[T]):
 class RefItemDTO(ReadDTO):
     id: int
     name: str
-    
+
+
 class RefKind(StrEnum):
     REGION = 'region'
     LEGAL_FORM = 'legal_form'

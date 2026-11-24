@@ -1,8 +1,9 @@
 from datetime import datetime
+
 from pydantic import BaseModel, Field
-from dto.common import (
-    ReadDTO, TEXT_MAX, TITLE_MAX, URL_MAX, ModerationStatus
-)
+
+from dto.common import TEXT_MAX, TITLE_MAX, URL_MAX, ModerationStatus, ReadDTO
+
 
 # --- Проекты (предложенные, одобренные, отклонённые) ---
 class ProjectCreateDTO(BaseModel):
@@ -16,6 +17,7 @@ class ProjectCreateDTO(BaseModel):
     activity_kind_id: int
     stage_id: int
     photo_tokens: list[str] = Field(default_factory=list, max_length=10)
+
 
 class ProjectDTO(ReadDTO):
     id: int

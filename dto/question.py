@@ -1,9 +1,9 @@
-from enum import StrEnum
 from datetime import datetime
+from enum import StrEnum
+
 from pydantic import BaseModel, Field
-from dto.common import (
-    ReadDTO, TEXT_MAX, TITLE_MAX, URL_MAX, ModerationStatus
-)
+
+from dto.common import TEXT_MAX, TITLE_MAX, ReadDTO
 
 
 class QuestionCreateDTO(BaseModel):
@@ -24,7 +24,6 @@ class QuestionDTO(ReadDTO):
     answer_text: str | None
     created_at: datetime
     answered_at: datetime | None
-    
 
 class AnswerResult(StrEnum):
     OK = 'ok'

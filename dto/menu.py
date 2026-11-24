@@ -1,7 +1,12 @@
 from enum import StrEnum
+
 from pydantic import BaseModel, Field
+
 from dto.common import (
-    ReadDTO, TEXT_MAX, TITLE_MAX, URL_MAX,
+    TEXT_MAX,
+    TITLE_MAX,
+    URL_MAX,
+    ReadDTO,
 )
 
 
@@ -11,7 +16,7 @@ class MenuKind(StrEnum):
     BEST_PRACTICES = 'best_practices'    # «Лучшие практики» (системный)
     MY_REGION = 'my_region'              # «Возможности в моем регионе» (системный)
     ASK_QUESTION = 'ask_question'        # «Задать вопрос» (системный)
-    
+
 
 class MenuSectionDTO(ReadDTO):
     """Кнопка главного меню."""

@@ -1,20 +1,31 @@
 from service.base import (
-    ServiceError, ArgumentError, DataIntegrityError,
-    NotFound, OperationError, Forbidden
-) 
-
+    ArgumentError,
+    DataIntegrityError,
+    ForbiddenError,
+    NotFoundError,
+    OperationError,
+    ServiceError,
+)
 from service.exceptions import (
-    InvalidArgumentError, AdminAuthorizationFailedError,
-    AdminsNotFoundError, AdminRemoveError, InvalidReferenceError,
-    InvalidMenuError, BlockNotFoundError, InvalidBlockError,
-    InvalidBlockDetailError, SectionOperationError,
-    SectionNotFoundError, ProjectNotFoundError,
-    QuestionNotFoundError, QuestionOperationError
+    AdminAuthorizationFailedError,
+    AdminRemoveError,
+    AdminsNotFoundError,
+    BlockNotFoundError,
+    InvalidArgumentError,
+    InvalidBlockDetailError,
+    InvalidBlockError,
+    InvalidMenuError,
+    InvalidReferenceError,
+    ProjectNotFoundError,
+    QuestionNotFoundError,
+    QuestionOperationError,
+    SectionNotFoundError,
+    SectionOperationError,
 )
 
 __all__ = [
     "ServiceError", "ArgumentError", "DataIntegrityError",
-    "NotFound", "OperationError", "Forbidden", 
+    "NotFoundError", "OperationError", "ForbiddenError",
     "InvalidArgumentError", "AdminAuthorizationFailedError",
     "AdminsNotFoundError", "AdminRemoveError", "InvalidReferenceError",
     "InvalidMenuError", "BlockNotFoundError", "InvalidBlockError",

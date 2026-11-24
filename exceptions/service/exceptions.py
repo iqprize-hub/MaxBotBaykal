@@ -2,22 +2,22 @@
 
 from service import (
     ArgumentError,
-    Forbidden,
-    NotFound,
-    OperationError,
     DataIntegrityError,
+    ForbiddenError,
+    NotFoundError,
+    OperationError,
 )
 
 
 class InvalidArgumentError(ArgumentError):
     """Переданы неверные аргументы"""
 
-class AdminAuthorizationFailedError(Forbidden):
+class AdminAuthorizationFailedError(ForbiddenError):
     """Пользователь - не админ"""
 
-class AdminsNotFoundError(NotFound):
+class AdminsNotFoundError(NotFoundError):
     """Не найдено пользователей-администраторов"""
-    
+
 class AdminRemoveError(OperationError):
     """Ошибка удаления админа"""
 
@@ -29,27 +29,27 @@ class InvalidReferenceError(DataIntegrityError):
 
 class InvalidMenuError(DataIntegrityError):
     """Меню не соответствует ожиданиям"""
-    
-class BlockNotFoundError(NotFound):
+
+class BlockNotFoundError(NotFoundError):
     """Блок не был найден"""
-    
+
 class InvalidBlockError(DataIntegrityError):
     """Блок не соответствует ожиданиям"""
-    
+
 class InvalidBlockDetailError(DataIntegrityError):
     """Блок информации не соответствует ожиданиям"""
-    
+
 class SectionOperationError(OperationError):
     """Ошибка операции с секциями"""
-    
-class SectionNotFoundError(NotFound):
+
+class SectionNotFoundError(NotFoundError):
     """Секция не найдена"""
-    
-class ProjectNotFoundError(NotFound):
+
+class ProjectNotFoundError(NotFoundError):
     """Проект не был найден"""
-    
-class QuestionNotFoundError(NotFound):
+
+class QuestionNotFoundError(NotFoundError):
     """Обращение не было найдено"""
-    
+
 class QuestionOperationError(OperationError):
     """Ошибка операции с вопросами пользователей"""
