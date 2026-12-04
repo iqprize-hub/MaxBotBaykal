@@ -6,7 +6,7 @@ from exceptions import (
     QuestionNotFoundError,
     QuestionOperationError,
 )
-from repositories.QuestionRepository import QuestionRepository
+from repositories.question_repository import QuestionRepository
 from services import AdminService
 
 

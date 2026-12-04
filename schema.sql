@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS "projects" (
     FOREIGN KEY ("region_id") REFERENCES "regions"("region_id") ON DELETE RESTRICT,
     FOREIGN KEY ("form_id") REFERENCES "legal_forms"("form_id") ON DELETE RESTRICT,
     FOREIGN KEY ("stage_id") REFERENCES "project_stages"("stage_id") ON DELETE RESTRICT,
-    FOREIGN KEY ("activity_kind_id") REFERENCES "types_of_activity"("act_id") ON DELETE RESTRICT
+    FOREIGN KEY ("activity_kind_id") REFERENCES "types_of_activity"("type_id") ON DELETE RESTRICT
 );
 
 -- Фотографии проектов 

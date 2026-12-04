@@ -1,8 +1,13 @@
-from AdminRepository import AdminRepository
-from ProjectRepository import ProjectRepository
-from QuestionRepository import QuestionRepository
-from ReferenceRepository import ReferenceRepository
-from SectionRepository import SectionRepository
+from .admin_repository import AdminRepository
+from .project_repository import ProjectRepository
+from .question_repository import QuestionRepository
+from .reference_repository import ReferenceRepository
+from .section_repository import SectionRepository
 
-__all__ = ["AdminRepository", "ProjectRepository", "QuestionRepository",
-           "ReferenceRepository", "SectionRepository"]
+__all__ = [
+    "AdminRepository",
+    "ProjectRepository",
+    "QuestionRepository",
+    "ReferenceRepository",
+    "SectionRepository",
+]
