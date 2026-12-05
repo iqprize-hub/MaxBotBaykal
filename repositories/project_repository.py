@@ -77,9 +77,7 @@ class ProjectRepository:
         async with self._session_factory() as session:
             condition = Project.status == status.value
 
-            total = await session.scalar(
-                select(func.count(Project.project_id)).where(condition)
-            )
+            total = await session.scalar(select(func.count(Project.project_id)).where(condition))
 
             result = await session.execute(
                 self._select_with_references()
