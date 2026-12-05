@@ -1,23 +1,197 @@
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from db.models import (
+    ActivityKind,
+    LegalForm,
+    Project,
+    ProjectPhoto,
+    ProjectStage,
+    Region,
+)
 from dto import ModerationStatus, ProjectCreateDTO, ProjectDTO
 
 
 class ProjectRepository:
-    async def create_project(self, project_create_dto: ProjectCreateDTO) -> int:
-        pass
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
 
-    async def get_project(self, project_id) -> ProjectDTO | None:
-        pass
+    async def create_project(self, project_create_dto: ProjectCreateDTO) -> int:
+        async with self._session_factory() as session:
+            project = Project(
+                author_id=project_create_dto.author_user_id,
+                project_name=project_create_dto.title,
+                description=project_create_dto.description,
+                project_link=project_create_dto.url,
+                region_id=project_create_dto.region_id,
+                form_id=project_create_dto.legal_form_id,
+                stage_id=project_create_dto.stage_id,
+                activity_kind_id=project_create_dto.activity_kind_id,
+            )
+            session.add(project)
+            await session.flush()
+
+            project_id = project.project_id
+
+            photos = [
+                ProjectPhoto(
+                    project_id=project_id,
+                    token=token,
+                    position=position,
+                )
+                for position, token in enumerate(project_create_dto.photo_tokens)
+            ]
+            session.add_all(photos)
+
+            await session.commit()
+            return project_id
+
+    async def get_project(self, project_id: int) -> ProjectDTO | None:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                self._select_with_references().where(Project.project_id == project_id)
+            )
+            row = result.one_or_none()
+
+            if row is None:
+                return None
+
+            photos_result = await session.execute(
+                select(ProjectPhoto)
+                .where(ProjectPhoto.project_id == project_id)
+                .order_by(
+                    ProjectPhoto.position,
+                    ProjectPhoto.photo_id,
+                )
+            )
+            photo_tokens = [photo.token for photo in photos_result.scalars().all()]
+
+            return self._to_project_dto(*row, photo_tokens)
 
     async def get_projects_by_status(
-        self, status: ModerationStatus, limit: int, offset: int
+        self,
+        status: ModerationStatus,
+        limit: int,
+        offset: int,
     ) -> tuple[list[ProjectDTO], int]:
-        pass
+        async with self._session_factory() as session:
+            condition = Project.status == status.value
 
-    async def set_status(self, project_id: int, status: ModerationStatus, admin_id: int) -> None:
-        pass
+            total = await session.scalar(
+                select(func.count(Project.project_id)).where(condition)
+            )
+
+            result = await session.execute(
+                self._select_with_references()
+                .where(condition)
+                .order_by(
+                    Project.created_at.desc(),
+                    Project.project_id.desc(),
+                )
+                .limit(limit)
+                .offset(offset)
+            )
+            rows = result.all()
+
+            if not rows:
+                return [], int(total or 0)
+
+            project_ids = [row[0].project_id for row in rows]
+
+            photos_result = await session.execute(
+                select(ProjectPhoto)
+                .where(ProjectPhoto.project_id.in_(project_ids))
+                .order_by(
+                    ProjectPhoto.project_id,
+                    ProjectPhoto.position,
+                    ProjectPhoto.photo_id,
+                )
+            )
+
+        photo_tokens = {project_id: [] for project_id in project_ids}
+        for photo in photos_result.scalars().all():
+            photo_tokens[photo.project_id].append(photo.token)
+
+        items = [
+            self._to_project_dto(
+                *row,
+                photo_tokens[row[0].project_id],
+            )
+            for row in rows
+        ]
+        return items, int(total or 0)
+
+    async def set_status(
+        self,
+        project_id: int,
+        status: ModerationStatus,
+        admin_id: int,
+    ) -> None:
+        async with self._session_factory() as session:
+            statement = (
+                update(Project)
+                .where(Project.project_id == project_id)
+                .values(
+                    status=status.value,
+                    reviewed_by=admin_id,
+                    reviewed_at=func.now(),
+                )
+            )
+            await session.execute(statement)
+            await session.commit()
 
     async def delete(self, project_id: int) -> None:
-        pass
+        async with self._session_factory() as session:
+            project = await session.get(Project, project_id)
+            if project is None:
+                return
+
+            await session.delete(project)
+            await session.commit()
 
     async def project_exists_by_id(self, project_id: int) -> bool:
-        pass
+        async with self._session_factory() as session:
+            existing_id = await session.scalar(
+                select(Project.project_id).where(Project.project_id == project_id).limit(1)
+            )
+            return existing_id is not None
+
+    @staticmethod
+    def _select_with_references():
+        return (
+            select(
+                Project,
+                Region.region_name,
+                LegalForm.form_name,
+                ActivityKind.type_name,
+                ProjectStage.stage_name,
+            )
+            .join(Region, Project.region_id == Region.region_id)
+            .join(LegalForm, Project.form_id == LegalForm.form_id)
+            .join(ActivityKind, Project.activity_kind_id == ActivityKind.type_id)
+            .join(ProjectStage, Project.stage_id == ProjectStage.stage_id)
+        )
+
+    @staticmethod
+    def _to_project_dto(
+        project: Project,
+        region: str,
+        legal_form: str,
+        activity_kind: str,
+        stage: str,
+        photo_tokens: list[str],
+    ) -> ProjectDTO:
+        return ProjectDTO(
+            id=project.project_id,
+            author_user_id=project.author_id,
+            title=project.project_name,
+            description=project.description,
+            url=project.project_link,
+            region=region,
+            legal_form=legal_form,
+            activity_kind=activity_kind,
+            stage=stage,
+            photo_tokens=photo_tokens,
+            moderation_status=ModerationStatus(project.status),
+            created_at=project.created_at,
+        )
