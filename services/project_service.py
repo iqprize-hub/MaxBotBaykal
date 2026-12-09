@@ -6,7 +6,8 @@ from exceptions import (
     ProjectNotFoundError,
 )
 from repositories import ProjectRepository
-from services import AdminService, ReferenceService
+from .admin_service import AdminService
+from .reference_service import ReferenceService
 
 
 class ProjectService:
@@ -84,7 +85,7 @@ class ProjectService:
             raise InvalidArgumentError("Некорректный номер страницы")
 
     async def _ensure_admin(self, admin_id: int) -> None:
-        if not await self._admin_service.is_admin(admin_id):
+        if not self._admin_service.is_admin(admin_id): #здесь убрал
             raise AdminAuthorizationFailedError("Пользователь - не админ")
 
     async def _ensure_project(self, project_id: int) -> None:
