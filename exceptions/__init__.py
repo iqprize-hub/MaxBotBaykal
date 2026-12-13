@@ -1,4 +1,4 @@
-from service import (
+from .service import (
     AdminAuthorizationFailedError,
     AdminRemoveError,
     AdminsNotFoundError,

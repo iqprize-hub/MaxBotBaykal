@@ -6,4 +6,4 @@ __pycache__
 .env
 *.db
 tests
-requirements-dev.txt
+requirements-dev.txtdata

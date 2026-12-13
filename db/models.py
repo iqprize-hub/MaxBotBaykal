@@ -80,6 +80,17 @@ class DetailedInfoHeader(Base):
     source_url: Mapped[str | None] = mapped_column(Text)
 
 
+class BlockPhoto(Base):
+    __tablename__ = "block_photo"
+
+    photo_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    block_id: Mapped[int] = mapped_column(
+        ForeignKey("info_header_blocks.block_id", ondelete="CASCADE"),
+    )
+    token: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(server_default="0")
+
+
 class Project(Base):
     __tablename__ = "projects"
     __table_args__ = (CheckConstraint("status IN ('pending', 'approved', 'rejected')"),)
@@ -145,6 +156,7 @@ __all__ = [
     "ActivityKind",
     "AdminInfo",
     "Base",
+    "BlockPhoto",
     "DetailedInfoHeader",
     "InfoHeaderBlock",
     "LegalForm",

@@ -1,4 +1,4 @@
-from service.base import (
+from .base import (
     ArgumentError,
     DataIntegrityError,
     ForbiddenError,
@@ -6,7 +6,7 @@ from service.base import (
     OperationError,
     ServiceError,
 )
-from service.exceptions import (
+from .exceptions import (
     AdminAuthorizationFailedError,
     AdminRemoveError,
     AdminsNotFoundError,

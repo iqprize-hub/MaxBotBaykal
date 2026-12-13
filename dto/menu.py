@@ -10,6 +10,9 @@ from dto.common import (
 )
 
 
+PHOTOS_MAX = 10   # столько вложений MAX принимает в одном сообщении
+
+
 # --- Меню и информационные блоки ---
 class MenuKind(StrEnum):
     CONTENT = 'content'                  # обычный раздел с блоками
@@ -38,6 +41,7 @@ class BlockDetailDTO(ReadDTO):
     body: str
     source_url: str | None = None
     region_id: int | None = None       # None = вся Россия
+    photo_tokens: list[str] = Field(default_factory=list)   # токены MAX, не файлы
 
 
 class BlockCreateDTO(BaseModel):
@@ -46,6 +50,7 @@ class BlockCreateDTO(BaseModel):
     body: str = Field(min_length=1, max_length=TEXT_MAX)
     source_url: str | None = Field(default=None, max_length=URL_MAX)
     region_id: int | None = None       # None = вся Россия
+    photo_tokens: list[str] = Field(default_factory=list, max_length=PHOTOS_MAX)
 
 
 class BlockUpdateDTO(BaseModel):
@@ -57,6 +62,8 @@ class BlockUpdateDTO(BaseModel):
     body: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX)
     source_url: str | None = Field(default=None, max_length=URL_MAX)
     region_id: int | None = None
+    # Если передан, полностью заменяет фото блока; пустой список — убрать все фото.
+    photo_tokens: list[str] | None = Field(default=None, max_length=PHOTOS_MAX)
 
 
 class SectionCreateDTO(BaseModel):
