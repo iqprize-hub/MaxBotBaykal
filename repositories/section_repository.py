@@ -1,7 +1,7 @@
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from db.models import DetailedInfoHeader, InfoHeaderBlock, MenuSection
+from db.models import BlockPhoto, DetailedInfoHeader, InfoHeaderBlock, MenuSection
 from dto import (
     BlockCreateDTO,
     BlockDetailDTO,
@@ -106,12 +106,18 @@ class SectionRepository:
                 return None
 
             block, detail = row
+            photos = await session.scalars(
+                select(BlockPhoto.token)
+                .where(BlockPhoto.block_id == block_id)
+                .order_by(BlockPhoto.position, BlockPhoto.photo_id)
+            )
             return BlockDetailDTO(
                 block_id=block.block_id,
                 title=block.header,
                 body=detail.answer,
                 source_url=detail.source_url,
                 region_id=block.region_id,
+                photo_tokens=list(photos),
             )
 
     async def create_section(self, data: SectionCreateDTO) -> int:
@@ -182,6 +188,7 @@ class SectionRepository:
                     source_url=data.source_url,
                 )
             )
+            session.add_all(self._photos(block_id, data.photo_tokens))
             await session.commit()
             return block_id
 
@@ -221,6 +228,10 @@ class SectionRepository:
             if "region_id" in fields:
                 block.region_id = data.region_id
 
+            if "photo_tokens" in fields and data.photo_tokens is not None:
+                await session.execute(delete(BlockPhoto).where(BlockPhoto.block_id == data.id))
+                session.add_all(self._photos(data.id, data.photo_tokens))
+
             await session.commit()
 
     async def delete_block(self, block_id: int) -> None:
@@ -231,6 +242,13 @@ class SectionRepository:
 
             await session.delete(block)
             await session.commit()
+
+    @staticmethod
+    def _photos(block_id: int, tokens: list[str]) -> list[BlockPhoto]:
+        return [
+            BlockPhoto(block_id=block_id, token=token, position=position)
+            for position, token in enumerate(tokens)
+        ]
 
     @staticmethod
     def _to_section_dto(section: MenuSection) -> MenuSectionDTO:

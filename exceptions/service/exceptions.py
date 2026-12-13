@@ -1,6 +1,6 @@
 # Классы исключений сервисов
 
-from service import (
+from . import (
     ArgumentError,
     DataIntegrityError,
     ForbiddenError,

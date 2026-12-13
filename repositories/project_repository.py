@@ -66,7 +66,15 @@ class ProjectRepository:
             )
             photo_tokens = [photo.token for photo in photos_result.scalars().all()]
 
-            return self._to_project_dto(*row, photo_tokens)
+            project, region, legal_form, activity_kind, stage = row #здесь убрал
+            return self._to_project_dto(
+                project,
+                region,
+                legal_form,
+                activity_kind,
+                stage,
+                photo_tokens,
+            )
 
     async def get_projects_by_status(
         self,
@@ -110,12 +118,16 @@ class ProjectRepository:
         for photo in photos_result.scalars().all():
             photo_tokens[photo.project_id].append(photo.token)
 
-        items = [
+        items = [ #здесь убрал
             self._to_project_dto(
-                *row,
-                photo_tokens[row[0].project_id],
+                project,
+                region,
+                legal_form,
+                activity_kind,
+                stage,
+                photo_tokens[project.project_id],
             )
-            for row in rows
+            for project, region, legal_form, activity_kind, stage in rows
         ]
         return items, int(total or 0)
 

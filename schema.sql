@@ -56,6 +56,15 @@ CREATE TABLE IF NOT EXISTS "detailed_info_header" (
     FOREIGN KEY ("block_id") REFERENCES "info_header_blocks"("block_id") ON DELETE CASCADE
 );
 
+-- Фотографии информационных блоков (хранятся только токены MAX, файлов нет)
+CREATE TABLE IF NOT EXISTS "block_photo" (
+    "photo_id" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "block_id" INTEGER NOT NULL,
+    "token" TEXT NOT NULL,
+    "position" INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY ("block_id") REFERENCES "info_header_blocks"("block_id") ON DELETE CASCADE
+);
+
 -- Проекты пользователей и их модерация
 CREATE TABLE IF NOT EXISTS "projects" (
     "project_id" INTEGER PRIMARY KEY AUTOINCREMENT,
