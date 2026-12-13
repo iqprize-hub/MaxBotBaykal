@@ -112,7 +112,6 @@ class Application:
                 ("Проекты на проверке", "a:pending:0"),
                 ("Вопросы без ответа", "a:questions:0"),
                 ("Редактировать информацию", "a:editmenu"),
-                ("Доставка уведомлений", "a:delivery"),
                 ("В меню", "home"),
             ),
         )
@@ -396,37 +395,42 @@ class Application:
         phase, data = s["phase"], dict(s["data"])
         value = e.text.strip()
         if phase == "a:answer":
-            if not value or len(value) > 3500 or e.photos or e.files:
-                self.send(uid, "Пришлите текст ответа, от 1 до 3500 символов.")
+            if not value or len(value) > 3500 or e.photos or e.files or e.unsupported:
+                self.send(
+                    uid,
+                    "Пришлите текст ответа, от 1 до 3500 символов."
+                )
                 return
             qid = data["id"]
             question = await self.services.questions.get_question(qid)
-            if question.answered or not self.store.claim(f"answer:{qid}", uid):
+            if question.answered:
+                self.store.set_session(uid, "admin")
                 self.send(
                     uid,
-                    "Ответ на этот вопрос уже дан или сохраняется.",
-                    self.buttons(uid, ("В кабинет", "a:home")),
+                    "Ответ на этот вопрос уже дан.",
+                    self.buttons(uid, ("В кабинет", "a:home"))
                 )
                 return
-            try:
-                await self.services.questions.answer(uid, qid, value)
-            except Exception:
-                self.store.release_claim(f"answer:{qid}")
-                raise
-            self.store.finish_claim(f"answer:{qid}", "answered")
-            self.send(
-                question.user_id,
-                f"Ответ на ваш вопрос «{question.title}» 💬\n\n{value}",
-                self.back(),
+            # Сохранение ответа только в сессии, пока администратор
+            # не подтвердит отправку.
+            self.store.set_session(
+                uid,
+                "a:answerpreview",
+                {
+                    "id": qid,
+                    "answer": value
+                }
             )
-            self.store.set_session(uid, "admin")
-            for admin in await self.admin_ids():
-                self.send(
-                    admin,
-                    f"✅ Ответ на вопрос «{question.title}» уже дан.",
-                    keyboard(("В кабинет", "inbox:admin")),
-                    admin_only=True,
+            self.send(
+                uid,
+                f"Проверьте ответ перед отправкой:\n\n{value}\n\n"
+                f"Отправить ответ пользователю?",
+                self.buttons(
+                    uid,
+                    ("✅ Сохранить и отправить", "a:saveanswer"),
+                    ("❌ Отменить", "a:home")
                 )
+            )
             return
         if phase.startswith("a:editinput:"):
             field = phase.split(":")[-1]
@@ -665,13 +669,71 @@ class Application:
                 uid,
                 f"💬 {q.title}\n\n{q.text}\n\nТелефон: {q.phone or 'не указан'}\nEmail: {q.email or 'не указан'}\n\nНапишите ответ одним сообщением. /cancel - отменить",  # noqa: E501
             )
-        elif action == "delivery":
+        elif action == "saveanswer" and s["phase"] == "a:answerpreview":
+            qid = s["data"]["id"]
+            answer_text = s["data"]["answer"]
+            resource = f"answer:{qid}"
+
+            # Защита от повторного сохранения.
+            if not self.store.claim(resource, uid):
+                self.send(
+                    uid,
+                    "Ответ уже отправлен или обрабатывается.",
+                    self.buttons(uid, ("В кабинет", "a:home"))
+                )
+                return
+
+            try:
+                question = await self.services.questions.get_question(qid)
+
+                if question.answered:
+                    self.store.release_claim(resource)
+                    self.store.set_session(uid, "admin")
+                    self.send(
+                        uid,
+                        "Ответ на этот вопрос уже был дан.",
+                        self.buttons(uid, ("В кабинет", "a:home"))
+                    )
+                    return
+
+                # Сохраняем ответ в базе данных.
+                await self.services.questions.answer(
+                    uid,
+                    qid,
+                    answer_text
+                )
+
+            except Exception:
+                self.store.release_claim(resource)
+                raise
+
+            # Отмечаем операцию завершённой.
+            self.store.finish_claim(resource, "answered")
+
+            # Возвращаем администратора в кабинет.
+            self.store.set_session(uid, "admin")
+
+            # Отправляем ответ автору вопроса.
+            self.send(
+                question.user_id,
+                f"💬 Ответ на ваш вопрос «{question.title}»:\n\n"
+                f"{answer_text}",
+                self.back()
+            )
+
+            # Уведомляем администраторов.
+            for admin in await self.admin_ids():
+                self.send(
+                    admin,
+                    f"✅ Ответ на вопрос «{question.title}» уже дан.",
+                    keyboard(("В кабинет", "inbox:admin")),
+                    admin_only=True
+                )
+
             self.send(
                 uid,
-                "📨 Статусы доставки\n"
-                + json.dumps(self.store.delivery_counts(), ensure_ascii=False)
-                + "\nuncertain - сервер мог принять сообщение; автоматического повтора нет.",
-                self.buttons(uid, ("В кабинет", "a:home")),
+                "✅ Ответ успешно сохранён и отправлен пользователю.",
+                self.buttons(uid, ("В кабинет", "a:home"))
             )
         elif action == "editmenu":
             self.store.set_session(uid, "a:editmenu")
