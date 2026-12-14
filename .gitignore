@@ -1,12 +1,13 @@
-# Byte-compiled / optimized / DLL files
+# Байт-скомпилированные / оптимизированные / DLL-файлы
 __pycache__/
 *.py[codz]
 *$py.class
 
-# C extensions
+# C расширения
 *.so
 
-# Distribution / packaging
+
+# Распределение / упаковка
 .Python
 build/
 develop-eggs/
@@ -26,17 +27,18 @@ share/python-wheels/
 *.egg
 MANIFEST
 
+
 # PyInstaller
-#   Usually these files are written by a python script from a template
-#   before PyInstaller builds the exe, so as to inject date/other infos into it.
+# Обычно эти файлы записываются скриптом Python из шаблона
+# перед тем, как PyInstaller соберет исполняемый файл, чтобы внедрить в него дату/другую информацию.
 *.manifest
 *.spec
 
-# Installer logs
+# Логи установщика
 pip-log.txt
 pip-delete-this-directory.txt
 
-# Unit test / coverage reports
+# Отчеты о юнит-тестировании / покрытии
 htmlcov/
 .tox/
 .nox/
@@ -51,24 +53,26 @@ coverage.xml
 .pytest_cache/
 cover/
 
-# Translations
+
+# Переводы
 *.mo
 *.pot
 
-# Django stuff:
+# Материалы по Django
 *.log
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
 
-# Flask stuff:
+# Материалы по Flask:
 instance/
 .webassets-cache
 
-# Scrapy stuff:
+# материалы по Scrapy:
 .scrapy
 
-# Sphinx documentation
+
+# Документация Sphinx
 docs/_build/
 
 # PyBuilder
@@ -83,51 +87,53 @@ profile_default/
 ipython_config.py
 
 # pyenv
-#   For a library or package, you might want to ignore these files since the code is
-#   intended to run in multiple environments; otherwise, check them in:
+# Для библиотеки или пакета эти файлы, возможно, лучше игнорировать, поскольку код
+# предназначен для работы в нескольких средах; в противном случае, добавьте их в:
 # .python-version
 
 # pipenv
-#   According to pypa/pipenv#598, it is recommended to include Pipfile.lock in version control.
-#   However, in case of collaboration, if having platform-specific dependencies or dependencies
-#   having no cross-platform support, pipenv may install dependencies that don't work, or not
-#   install all needed dependencies.
+# Согласно pypa/pipenv#598, рекомендуется включать Pipfile.lock в систему контроля версий.
+# Однако, в случае совместной работы, если есть зависимости, специфичные для платформы, или зависимости,
+# не имеющие кроссплатформенной поддержки, pipenv может установить зависимости, которые не работают, или не
+# установить все необходимые зависимости.
 # Pipfile.lock
 
 # UV
-#   Similar to Pipfile.lock, it is generally recommended to include uv.lock in version control.
-#   This is especially recommended for binary packages to ensure reproducibility, and is more
-#   commonly ignored for libraries.
+# Аналогично Pipfile.lock, обычно рекомендуется включать uv.lock в систему контроля версий.
+# Это особенно рекомендуется для бинарных пакетов для обеспечения воспроизводимости и чаще
+# игнорируется для библиотек.
 # uv.lock
 
 # poetry
-#   Similar to Pipfile.lock, it is generally recommended to include poetry.lock in version control.
-#   This is especially recommended for binary packages to ensure reproducibility, and is more
-#   commonly ignored for libraries.
-#   https://python-poetry.org/docs/basic-usage/#commit-your-poetrylock-file-to-version-control
+# Аналогично Pipfile.lock, обычно рекомендуется включать poetry.lock в систему контроля версий.
+
+# Это особенно рекомендуется для бинарных пакетов для обеспечения воспроизводимости и чаще
+# игнорируется для библиотек.
+
+# https://python-poetry.org/docs/basic-usage/#commit-your-poetrylock-file-to-version-control
 # poetry.lock
 # poetry.toml
 
 # pdm
-#   Similar to Pipfile.lock, it is generally recommended to include pdm.lock in version control.
-#   pdm recommends including project-wide configuration in pdm.toml, but excluding .pdm-python.
-#   https://pdm-project.org/en/latest/usage/project/#working-with-version-control
+# Аналогично Pipfile.lock, обычно рекомендуется включать pdm.lock в систему контроля версий.
+# pdm рекомендует включать конфигурацию для всего проекта в pdm.toml, но исключая .pdm-python.
+# https://pdm-project.org/en/latest/usage/project/#working-with-version-control
 # pdm.lock
 # pdm.toml
 .pdm-python
 .pdm-build/
 
 # pixi
-#   Similar to Pipfile.lock, it is generally recommended to include pixi.lock in version control.
+# Аналогично Pipfile.lock, обычно рекомендуется включать pixi.lock в систему контроля версий.
 # pixi.lock
-#   Pixi creates a virtual environment in the .pixi directory, just like venv module creates one
-#   in the .venv directory. It is recommended not to include this directory in version control.
+# Pixi создает виртуальное окружение в каталоге .pixi, так же как модуль venv создает его
+# в каталоге .venv. Рекомендуется не включать этот каталог в систему контроля версий.
 .pixi
 
-# PEP 582; used by e.g. github.com/David-OConnor/pyflow and github.com/pdm-project/pdm
+# PEP 582; используется, например, в github.com/David-OConnor/pyflow и github.com/pdm-project/pdm
 __pypackages__/
 
-# Celery stuff
+# Материалы по Selery
 celerybeat-schedule
 celerybeat.pid
 
@@ -144,7 +150,7 @@ rabbitmq-data/
 # ActiveMQ
 activemq-data/
 
-# SageMath parsed files
+# SageMath парсированные файлы
 *.sage.py
 
 # Environments
@@ -157,14 +163,14 @@ ENV/
 env.bak/
 venv.bak/
 
-# Spyder project settings
+# Настройки Spyder project
 .spyderproject
 .spyproject
 
-# Rope project settings
+# Настройки Rope project
 .ropeproject
 
-# mkdocs documentation
+# Документация mkdocs
 /site
 
 # mypy
@@ -172,41 +178,40 @@ venv.bak/
 .dmypy.json
 dmypy.json
 
-# Pyre type checker
+# Проверка типа Pyre
 .pyre/
 
-# pytype static type analyzer
+# Анализатор pytype static type
 .pytype/
 
-# Cython debug symbols
+# Отладочные символы Cython
 cython_debug/
 
 # PyCharm
-#   JetBrains specific template is maintained in a separate JetBrains.gitignore that can
-#   be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
-#   and can be added to the global gitignore or merged into this file.  For a more nuclear
-#   option (not recommended) you can uncomment the following to ignore the entire idea folder.
+# Специфический шаблон для JetBrains хранится в отдельном файле JetBrains.gitignore, который можно
+# найти по адресу https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
+# и добавить в глобальный gitignore или объединить с этим файлом. Для более радикального
+# варианта (не рекомендуется) вы можете раскомментировать следующую строку, чтобы игнорировать всю папку idea.
 # .idea/
 
 # Abstra
-#   Abstra is an AI-powered process automation framework.
-#   Ignore directories containing user credentials, local state, and settings.
-#   Learn more at https://abstra.io/docs
+# Abstra — это фреймворк для автоматизации процессов на основе искусственного интеллекта.
+# Игнорировать каталоги, содержащие учетные данные пользователей, локальное состояние и настройки.
+# Подробнее на https://abstra.io/docs
 .abstra/
 
 # Visual Studio Code
-#   Visual Studio Code specific template is maintained in a separate VisualStudioCode.gitignore 
-#   that can be found at https://github.com/github/gitignore/blob/main/Global/VisualStudioCode.gitignore
-#   and can be added to the global gitignore or merged into this file. However, if you prefer, 
-#   you could uncomment the following to ignore the entire vscode folder
+# Специфический шаблон Visual Studio Code хранится в отдельном файле VisualStudioCode.gitignore, который можно найти по адресу https://github.com/github/gitignore/blob/main/Global/VisualStudioCode.gitignore
+# и может быть добавлен в глобальный gitignore или объединен с этим файлом. Однако, если вы предпочитаете,
+# вы можете раскомментировать следующую строку, чтобы игнорировать всю папку vscode
 # .vscode/
-# Temporary file for partial code execution
+# Временный файл для частичного выполнения кода
 tempCodeRunnerFile.py
 
-# Ruff stuff:
+# Материалы для Ruff
 .ruff_cache/
 
-# PyPI configuration file
+# PyPI файл конфигурации
 .pypirc
 
 # Marimo
