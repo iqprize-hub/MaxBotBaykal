@@ -69,5 +69,5 @@ class QuestionService:
             raise InvalidArgumentError("Некорректный номер страницы")
 
     async def _ensure_admin(self, admin_id: int) -> None:
-        if not self._admin_service.is_admin(admin_id):#здесь убрал
+        if not self._admin_service.is_admin(admin_id):
             raise AdminAuthorizationFailedError("Пользователь - не админ")

@@ -66,7 +66,7 @@ class ProjectRepository:
             )
             photo_tokens = [photo.token for photo in photos_result.scalars().all()]
 
-            project, region, legal_form, activity_kind, stage = row #здесь убрал
+            project, region, legal_form, activity_kind, stage = row 
             return self._to_project_dto(
                 project,
                 region,
@@ -118,7 +118,7 @@ class ProjectRepository:
         for photo in photos_result.scalars().all():
             photo_tokens[photo.project_id].append(photo.token)
 
-        items = [ #здесь убрал
+        items = [ 
             self._to_project_dto(
                 project,
                 region,

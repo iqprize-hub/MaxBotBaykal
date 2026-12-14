@@ -128,7 +128,7 @@ class MenuService:
             raise SectionOperationError("Секция не содержит блоков")
 
     async def _ensure_admin(self, admin_id: int) -> None:
-        if not self.admin_service.is_admin(admin_id):#здесь убрал
+        if not self.admin_service.is_admin(admin_id):
             raise AdminAuthorizationFailedError("Пользователь не является администратором")
 
     async def _ensure_block(self, block_id: int) -> None:

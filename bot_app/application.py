@@ -152,7 +152,7 @@ class Application:
                     await self.admin_action(uid, parts, s)
                 return
             action, _, nonce = raw.partition("|")
-            # Unscoped public navigation is read-only. All mutations bind to a user session.
+            # Недоступная для публичного просмотра навигация доступна только для чтения. Все изменения привязываются к пользовательской сессии.
             if "|" in raw and nonce != s["nonce"]:
                 self.send(
                     uid, "Эта кнопка уже устарела. Откройте нужный раздел заново.", self.back()
@@ -585,7 +585,8 @@ class Application:
                 self.back(),
             )
             for admin in admins:
-                # Inbox deep links are safe entrypoints. A fresh bound action is generated on opening.  # noqa: E501
+                
+            # Глубокие ссылки во входящих сообщениях — это безопасные точки входа. При открытии генерируется новое действие привязки. # noqa: E501
                 self.send(
                     admin,
                     title,
