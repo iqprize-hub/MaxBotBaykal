@@ -1,3 +1,4 @@
+from .max_interaction import ConfigError
 from .service import (
     AdminAuthorizationFailedError,
     AdminRemoveError,
@@ -27,5 +28,5 @@ __all__ = [
     "AdminsNotFoundError", "AdminRemoveError", "InvalidReferenceError",
     "InvalidMenuError", "BlockNotFoundError", "InvalidBlockError",
     "InvalidBlockDetailError", "SectionOperationError", "SectionNotFoundError",
-    "ProjectNotFoundError", "QuestionNotFoundError", "QuestionOperationError"
+    "ProjectNotFoundError", "QuestionNotFoundError", "QuestionOperationError", "ConfigError"
 ]

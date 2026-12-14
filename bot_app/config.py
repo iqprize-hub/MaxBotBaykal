@@ -6,14 +6,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from exceptions import ConfigError
+
 MODES = ("polling", "webhook")
 DEFAULT_WEBHOOK_PATH = "/max/webhook"
 MIN_SECRET_LENGTH = 24
 _ROOT = Path(__file__).resolve().parent.parent
-
-
-class ConfigError(Exception):
-    """Некорректные или отсутствующие настройки."""
 
 
 @dataclass(frozen=True)
