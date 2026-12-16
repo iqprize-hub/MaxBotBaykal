@@ -52,10 +52,7 @@ class SectionRepository:
         offset: int,
     ) -> tuple[list[BlockDTO], int]:
         async with self._session_factory() as session:
-            condition = or_(
-                InfoHeaderBlock.region_id == region_id,
-                InfoHeaderBlock.region_id.is_(None),
-            )
+            condition = InfoHeaderBlock.region_id == region_id
 
             total = await session.scalar(
                 select(func.count(InfoHeaderBlock.block_id)).where(condition)
