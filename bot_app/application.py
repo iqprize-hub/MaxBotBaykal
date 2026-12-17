@@ -8,7 +8,6 @@ from dto import (
     MenuKind,
     ProjectCreateDTO,
     QuestionCreateDTO,
-    SectionCreateDTO,
     SectionUpdateDTO,
 )
 from dto.menu import PHOTOS_MAX
@@ -36,8 +35,7 @@ def user_error_text(exc: Exception) -> str:
     if isinstance(exc, (ArgumentError, OperationError)):
         # Сообщения этих исключений написаны в сервисах для людей.
         return f"{exc}. Данные не сброшены."
-    return "Не удалось завершить действие. Данные не сброшены. \
-Попробуйте /start или обратитесь к администратору."
+    return "Не удалось завершить действие. Данные не сброшены. Попробуйте /start или обратитесь к администратору."  # noqa: E501
 
 
 class Application:
@@ -100,7 +98,7 @@ class Application:
         sections = await self.services.menu.main_menu()
         self.send(
             uid,
-            "Выбери раздел, по которому у тебя есть вопрос. Мы обязательно дадим на него ответ",  # noqa: E501
+            "👋 Привет! Здесь можно узнать о проектах региона, предложить свою практику или задать вопрос команде.\n\nВыберите раздел 👇",  # noqa: E501
             keyboard(*[(s.title, f"section:{s.id}") for s in sections]),
         )
 
@@ -113,7 +111,7 @@ class Application:
                 uid,
                 ("Проекты на проверке", "a:pending:0"),
                 ("Вопросы без ответа", "a:questions:0"),
-                ("Редактировать информацию", "a:edit_menu"),
+                ("Редактировать информацию", "a:editmenu"),
                 ("В меню", "home"),
             ),
         )
@@ -153,8 +151,7 @@ class Application:
                     await self.admin_action(uid, parts, s)
                 return
             action, _, nonce = raw.partition("|")
-            # Недоступная для публичного просмотра навигация доступна только для чтения. \
-                # Все изменения привязываются к пользовательской сессии.
+            # Недоступная для публичного просмотра навигация доступна только для чтения. Все изменения привязываются к пользовательской сессии.
             if "|" in raw and nonce != s["nonce"]:
                 self.send(
                     uid, "Эта кнопка уже устарела. Откройте нужный раздел заново.", self.back()
@@ -280,13 +277,12 @@ class Application:
             # Переименовывать можно только обычные разделы: системные защищены MenuService.
             sections = await self.services.menu.main_menu()
             if any(x.id == sid and x.kind == MenuKind.CONTENT for x in sections):
-                buttons.append(("Название раздела", f"a:edit_section_title:{sid}"))
-                buttons.append(("⚠️ Удалить блок меню ⚠️", f"a:delete_section:{sid}"))
+                buttons.append(("Название раздела", f"a:editsectiontitle:{sid}"))
             self.store.set_session(uid, "a:editlist")
             self.send(
                 uid,
                 "✏️ Выберите материал для редактирования",
-                self.buttons(uid, *buttons, ("К разделам", "a:edit_menu")),
+                self.buttons(uid, *buttons, ("К разделам", "a:editmenu")),
             )
         else:
             self.send(
@@ -436,21 +432,6 @@ class Application:
                 )
             )
             return
-        if phase == "a:create_menu_section":
-            if not value or len(value) > 200 or e.photos or e.files or e.unsupported:
-                self.send(uid, "Пришлите название текстом от 1 до 200 символов")
-                return
-            self.store.set_session(uid, "a:create_menu_section_preview", {"title": value})
-            self.send(
-                uid,
-                f"Создать новый раздел меню?\n\n{value}",
-                self.buttons(
-                    uid,
-                    ("✅ Сохранить новый раздел меню", "a:save_menu_section"),
-                    ("❌ Отменить", "a:home")
-                )
-            )
-            return
         if phase.startswith("a:editinput:"):
             field = phase.split(":")[-1]
             if field == "photos":
@@ -463,8 +444,7 @@ class Application:
                 if not value or len(value) > (200 if field == "title" else 3500):
                     self.send(
                         uid,
-                        "Текст пустой или слишком длинный. Заголовок до 200, текст до \
-3500 символов.",
+                        "Текст пустой или слишком длинный. Заголовок до 200, текст до 3500 символов.",  # noqa: E501
                     )
                     return
                 data["changes"][field] = value
@@ -516,8 +496,7 @@ class Application:
         if not valid:
             self.send(
                 uid,
-                "Не получилось принять данные. Проверьте формат и длину текста. /cancel\
-                    - отменить.",
+                "Не получилось принять данные. Проверьте формат и длину текста. /cancel - отменить.",  # noqa: E501
             )
             return
         data[field] = value
@@ -610,8 +589,8 @@ class Application:
                 self.back(),
             )
             for admin in admins:
-            # Глубокие ссылки во входящих сообщениях — это безопасные точки входа. При открытии \
-                # генерируется новое действие привязки.
+                
+            # Глубокие ссылки во входящих сообщениях — это безопасные точки входа. При открытии генерируется новое действие привязки. # noqa: E501
                 self.send(
                     admin,
                     title,
@@ -689,8 +668,7 @@ class Application:
             self.store.set_session(uid, "a:answer", {"id": q.id})
             self.send(
                 uid,
-                f"💬 {q.title}\n\n{q.text}\n\nТелефон: {q.phone or 'не указан'}\nEmail: {q.email or\
-                    'не указан'}\n\nНапишите ответ одним сообщением. /cancel - отменить",
+                f"💬 {q.title}\n\n{q.text}\n\nТелефон: {q.phone or 'не указан'}\nEmail: {q.email or 'не указан'}\n\nНапишите ответ одним сообщением. /cancel - отменить",  # noqa: E501
             )
         elif action == "saveanswer" and s["phase"] == "a:answerpreview":
             qid = s["data"]["id"]
@@ -758,8 +736,8 @@ class Application:
                 "✅ Ответ успешно сохранён и отправлен пользователю.",
                 self.buttons(uid, ("В кабинет", "a:home"))
             )
-        elif action == "edit_menu":
-            self.store.set_session(uid, "a:edit_menu")
+        elif action == "editmenu":
+            self.store.set_session(uid, "a:editmenu")
             sections = await self.services.menu.main_menu()
             self.send(
                 uid,
@@ -771,21 +749,12 @@ class Application:
                         for x in sections
                         if x.kind in (MenuKind.CONTENT, MenuKind.MY_REGION)
                     ],
-                    ("==Добавить раздел меню==", "a:create_menu_section"),
-                    ("В кабинет", "a:home")
+                    ("В кабинет", "a:home"),
                 ),
             )
-        elif action == "create_menu_section":
-            self.store.set_session(uid, "a:create_menu_section")
-            self.send(uid, "Введите название нового раздела меню. До 200 символов. \
-cancel- отменить")
-        elif action == "save_menu_section" and s["phase"] == "a:create_menu_section_preview":
-            await self.services.menu.create_section(uid, SectionCreateDTO(title=s["data"]["title"]))
-            self.store.set_session(uid, "admin")
-            self.send(uid, "✅ Раздел создан", self.buttons(uid, ("В кабинет", "a:home")))
         elif action == "editsection":
             await self.blocks(uid, int(parts[1]), int(parts[2]) if len(parts) > 2 else 0, edit=True)
-        elif action == "edit_section_title":
+        elif action == "editsectiontitle":
             sid = int(parts[1])
             if sid not in [x.id for x in await self.services.menu.main_menu()]:
                 return
@@ -795,42 +764,6 @@ cancel- отменить")
                 {"kind": "section", "id": sid, "changes": {}},
             )
             self.send(uid, "Напишите новое название раздела. До 200 символов. /cancel - отменить")
-        elif action == "delete_section":
-            sid = int(parts[1])
-            section = next(
-                (x for x in await self.services.menu.main_menu()
-                if x.id == sid and x.kind == MenuKind.CONTENT),
-                None,
-            )
-            if not section:
-                self.send(uid, "Этот раздел удалить нельзя или он уже удалён.",
-                    self.buttons(uid, ("К разделам", "a:edit_menu")))
-                return
-            self.store.set_session(
-                uid,
-                "a:delete_section_confirm",
-                {"id": sid, "title": section.title}
-            )
-            self.send(
-                uid,
-                f"⚠️ Удалить раздел «{section.title}»? Это действие нельзя отменить.",
-                self.buttons(uid, ("Да, удалить", "a:delete_section_do"), ("Отменить", "a:edit_menu")),
-            )
-        elif action == "delete_section_do" and s["phase"] == "a:delete_section_confirm":
-            sid, title = s["data"]["id"], s["data"]["title"]
-            resource = f"delsection:{sid}"
-            if not self.store.claim(resource, uid):
-                self.send(uid, "Раздел уже удаляется или удалён.",
-                        self.buttons(uid, ("В кабинет", "a:home")))
-                return
-            try:
-                await self.services.menu.delete_section(uid, sid)
-            except Exception:
-                self.store.release_claim(resource)
-                raise
-            self.store.finish_claim(resource, "deleted")
-            self.store.set_session(uid, "admin")
-            self.send(uid, f"✅ Раздел «{title}» удалён.", self.buttons(uid, ("В кабинет", "a:home")))
         elif action == "editblock":
             item_id = int(parts[1])
             await self.services.menu.block_detail(item_id)
@@ -851,7 +784,7 @@ cancel- отменить")
                     ("Изменить заголовок", "a:field:title"),
                     ("Изменить текст", "a:field:body"),
                     ("Заменить фото", "a:field:photos"),
-                    ("Убрать фото", "a:clear_photo"),
+                    ("Убрать фото", "a:clear"),
                     ("Отменить", "a:home"),
                 ),
             )
@@ -866,7 +799,7 @@ cancel- отменить")
                 "Фото отправляйте как изображения (до 10). Текст до 3500, заголовок до 200 символов."  # noqa: E501
                 "\n/cancel - отменить",
             )
-        elif action == "clear_photo" and s["phase"] == "a:edit":
+        elif action == "clear" and s["phase"] == "a:edit":
             data = s["data"]
             data["changes"] = {"photo_tokens": []}
             self.store.set_session(uid, "a:editpreview", data)
@@ -874,13 +807,6 @@ cancel- отменить")
                 uid,
                 "Убрать фото у этого материала?",
                 self.buttons(uid, ("Сохранить", "a:save"), ("Отменить", "a:home")),
-            )
-        elif action == "delete_menu_section" and s["phase"] == "a:edit":
-            data = s["data"]
-            self.send(
-                uid,
-                f"Удалить блок меню \"{data}\"",
-                self.buttons(uid, ("Удалить", "a:delete_menu_section"), ("Отменить", "a:home")),
             )
         elif action == "save" and s["phase"] == "a:editpreview":
             await self.save_edit(uid, s["data"])
