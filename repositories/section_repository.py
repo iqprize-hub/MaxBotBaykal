@@ -1,4 +1,4 @@
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from db.models import BlockPhoto, DetailedInfoHeader, InfoHeaderBlock, MenuSection
@@ -24,36 +24,63 @@ class SectionRepository:
         limit: int,
         offset: int,
     ) -> tuple[list[BlockDTO], int]:
-        async with self._session_factory() as session:
-            condition = InfoHeaderBlock.section_id == section_id
+        """Блоки, лежащие прямо в разделе меню (вложенные сюда не попадают)."""
+        return await self._blocks_page(
+            and_(
+                InfoHeaderBlock.section_id == section_id,
+                InfoHeaderBlock.parent_block_id.is_(None),
+            ),
+            limit,
+            offset,
+        )
 
-            total = await session.scalar(
-                select(func.count(InfoHeaderBlock.block_id)).where(condition)
-            )
-
-            result = await session.execute(
-                select(InfoHeaderBlock)
-                .where(condition)
-                .order_by(
-                    InfoHeaderBlock.position,
-                    InfoHeaderBlock.block_id,
-                )
-                .limit(limit)
-                .offset(offset)
-            )
-
-            items = [self._to_block_dto(block) for block in result.scalars().all()]
-            return items, int(total or 0)
+    async def child_blocks(
+        self,
+        parent_block_id: int,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[BlockDTO], int]:
+        """Блоки, вложенные непосредственно в указанный блок."""
+        return await self._blocks_page(
+            InfoHeaderBlock.parent_block_id == parent_block_id,
+            limit,
+            offset,
+        )
 
     async def get_by_region_blocks(
         self,
-        region_id: int,
+        region_id: int | None,
+        limit: int,
+        offset: int,
+        section_id: int | None = None,
+    ) -> tuple[list[BlockDTO], int]:
+        """Блоки региона. region_id=None — блоки без региона (пользователям не показываются).
+
+        section_id ограничивает выборку одним разделом меню (нужно в админке: блоки без региона
+        есть у всех обычных разделов, но интересны только блоки раздела «Мой регион»).
+        """
+        # Вложенные блоки доступны через своих родителей, в список региона они не попадают.
+        region = (
+            InfoHeaderBlock.region_id.is_(None)
+            if region_id is None
+            else InfoHeaderBlock.region_id == region_id
+        )
+        conditions = [region, InfoHeaderBlock.parent_block_id.is_(None)]
+        if section_id is not None:
+            conditions.append(InfoHeaderBlock.section_id == section_id)
+        return await self._blocks_page(
+            and_(*conditions),
+            limit,
+            offset,
+        )
+
+    async def _blocks_page(
+        self,
+        condition: ColumnElement[bool],
         limit: int,
         offset: int,
     ) -> tuple[list[BlockDTO], int]:
         async with self._session_factory() as session:
-            condition = InfoHeaderBlock.region_id == region_id
-
             total = await session.scalar(
                 select(func.count(InfoHeaderBlock.block_id)).where(condition)
             )
@@ -87,13 +114,25 @@ class SectionRepository:
 
             return self._to_section_dto(section)
 
-    async def block_detail(self, block_id: int) -> BlockDetailDTO | None:
+    async def block_detail(
+        self,
+        block_id: int,
+        *,
+        require_detail: bool = True,
+    ) -> BlockDetailDTO | None:
+        """Блок с текстом, фото и данными о положении в дереве.
+
+        По умолчанию блок без строки в detailed_info_header считается ненайденным: именно
+        так его видит пользователь. С require_detail=False такой блок тоже возвращается
+        (с пустым текстом) — это нужно администратору, чтобы блок можно было удалить.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 select(InfoHeaderBlock, DetailedInfoHeader)
                 .join(
                     DetailedInfoHeader,
                     DetailedInfoHeader.block_id == InfoHeaderBlock.block_id,
+                    isouter=not require_detail,
                 )
                 .where(InfoHeaderBlock.block_id == block_id)
             )
@@ -108,14 +147,39 @@ class SectionRepository:
                 .where(BlockPhoto.block_id == block_id)
                 .order_by(BlockPhoto.position, BlockPhoto.photo_id)
             )
+            children_count = await session.scalar(
+                select(func.count(InfoHeaderBlock.block_id)).where(
+                    InfoHeaderBlock.parent_block_id == block_id
+                )
+            )
             return BlockDetailDTO(
                 block_id=block.block_id,
                 title=block.header,
-                body=detail.answer,
-                source_url=detail.source_url,
+                body=detail.answer if detail else "",
+                section_id=block.section_id,
+                parent_block_id=block.parent_block_id,
+                children_count=int(children_count or 0),
+                source_url=detail.source_url if detail else None,
                 region_id=block.region_id,
                 photo_tokens=list(photos),
             )
+
+    async def count_nested_blocks(self, block_id: int) -> int:
+        """Сколько блоков вложено в указанный на всех уровнях (сам блок не считается)."""
+        tree = (
+            select(InfoHeaderBlock.block_id)
+            .where(InfoHeaderBlock.parent_block_id == block_id)
+            .cte("block_tree", recursive=True)
+        )
+        tree = tree.union_all(
+            select(InfoHeaderBlock.block_id).where(
+                InfoHeaderBlock.parent_block_id == tree.c.block_id
+            )
+        )
+
+        async with self._session_factory() as session:
+            total = await session.scalar(select(func.count()).select_from(tree))
+            return int(total or 0)
 
     async def create_section(self, data: SectionCreateDTO) -> int:
         title = data.title.strip() if data.title else ""
@@ -126,6 +190,7 @@ class SectionRepository:
             section = MenuSection(
                 name=title,
                 kind=MenuKind.CONTENT.value,
+                description=(data.description or "").strip() or None,
             )
             session.add(section)
             await session.flush()
@@ -146,6 +211,10 @@ class SectionRepository:
                     raise ValueError("Название раздела не может быть пустым")
                 section.name = title
 
+            if data.description is not None:
+                # Пустая строка снимает описание.
+                section.description = data.description.strip() or None
+
             await session.commit()
 
     async def delete_section(self, section_id: int) -> None:
@@ -159,16 +228,31 @@ class SectionRepository:
 
     async def create_block(self, data: BlockCreateDTO) -> int:
         async with self._session_factory() as session:
-            max_position = await session.scalar(
-                select(func.max(InfoHeaderBlock.position)).where(
-                    InfoHeaderBlock.section_id == data.menu_section_id
+            if data.parent_block_id is not None:
+                parent = await session.get(InfoHeaderBlock, data.parent_block_id)
+                if parent is None:
+                    raise ValueError("Родительский блок не найден")
+
+                # Вложенный блок всегда относится к тому же разделу меню, что и родитель.
+                section_id = parent.section_id
+                siblings = InfoHeaderBlock.parent_block_id == data.parent_block_id
+            else:
+                section_id = data.section_id
+                siblings = and_(
+                    InfoHeaderBlock.section_id == section_id,
+                    InfoHeaderBlock.parent_block_id.is_(None),
                 )
+
+            # Позиция считается среди «соседей»: блоков с тем же родителем.
+            max_position = await session.scalar(
+                select(func.max(InfoHeaderBlock.position)).where(siblings)
             )
             position = max_position + 1 if max_position is not None else 0
 
             block = InfoHeaderBlock(
                 header=data.title,
-                section_id=data.menu_section_id,
+                section_id=section_id,
+                parent_block_id=data.parent_block_id,
                 position=position,
                 region_id=data.region_id,
             )
@@ -232,6 +316,7 @@ class SectionRepository:
             await session.commit()
 
     async def delete_block(self, block_id: int) -> None:
+        """Удалить блок. Вложенные блоки, тексты и фото удаляет БД каскадом (ON DELETE CASCADE)."""
         async with self._session_factory() as session:
             block = await session.get(InfoHeaderBlock, block_id)
             if block is None:
@@ -253,6 +338,7 @@ class SectionRepository:
             id=section.section_id,
             title=section.name,
             kind=MenuKind(section.kind),
+            description=section.description,
         )
 
     @staticmethod

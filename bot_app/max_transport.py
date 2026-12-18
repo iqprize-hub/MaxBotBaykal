@@ -16,7 +16,18 @@ class MaxTransport:
     def __init__(self, bot):
         self.bot = bot
 
+    async def delete(self, mid):
+        """Удаляет сообщение бота (MAX: не более 2 удалений в секунду в одном диалоге)."""
+        await self.bot.delete_message(mid)
+
+    @staticmethod
+    def _mid(result):
+        body = getattr(getattr(result, "message", None), "body", None)
+        return getattr(body, "mid", None)
+
     async def send(self, target, body):
+        """Отправляет экран и возвращает id всех созданных сообщений (альбомы + текст)."""
+        mids = []
         media: list[AttachmentUpload] = []
         for token in body.get("photos") or []:
             media.append(
@@ -27,7 +38,10 @@ class MaxTransport:
             )
         # Сохраняйте навигацию после просмотра всего альбома, никогда не превышайте 10 вложений.
         for offset in range(0, len(media), 10):
-            await self.bot.send_message(user_id=target, attachments=media[offset : offset + 10])
+            result = await self.bot.send_message(
+                user_id=target, attachments=media[offset : offset + 10]
+            )
+            mids.append(self._mid(result))
         builder = InlineKeyboardBuilder()
         for row in body.get("buttons") or []:
             buttons = []
@@ -44,9 +58,11 @@ class MaxTransport:
             attachments = (
                 [builder.as_markup()] if i == len(chunks) - 1 and any(builder.payload) else None
             )
-            await self.bot.send_message(
+            result = await self.bot.send_message(
                 user_id=target, text=chunk, attachments=attachments, disable_link_preview=True
             )
+            mids.append(self._mid(result))
+        return [mid for mid in mids if mid]
 
 
 def build_dispatcher(application, bot):
@@ -104,6 +120,7 @@ def build_dispatcher(application, bot):
                 "callback:" + event.callback.callback_id,
                 callback=event.callback.payload or "",
                 private=event.message.recipient.chat_type == "dialog",
+                source_mid=getattr(event.message.body, "mid", "") or "",
             )
         )
 
