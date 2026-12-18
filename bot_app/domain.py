@@ -13,6 +13,9 @@ from services import (
 # пагинации справочников (они сервисом не пагинируются).
 PAGE_SIZE = 8
 
+# Кнопка «← Назад» несёт этот префикс: после перехода бот удаляет экран, с которого ушли.
+BACK_PREFIX = "back:"
+
 
 @dataclass
 class Incoming:
@@ -24,6 +27,7 @@ class Incoming:
     files: list[str] = field(default_factory=list)
     private: bool = True
     unsupported: bool = False
+    source_mid: str = ""   # id сообщения, на кнопку которого нажали (только для callback)
 
 
 @dataclass
@@ -49,6 +53,20 @@ def valid_url(value: str) -> bool:
         )
     except ValueError:
         return False
+
+
+def back_button(target):
+    """Кнопка «← Назад»: переходит на target и удаляет экран, с которого нажали."""
+    return ("← Назад", BACK_PREFIX + target)
+
+
+# Кнопка отмены не привязана к сессии (нет nonce), поэтому работает и на старых сообщениях.
+CANCEL_CALLBACK = "cancel"
+
+
+def with_cancel(rows=None):
+    """Добавляет к клавиатуре (список рядов) кнопку «Отмена» отдельным рядом."""
+    return [*(rows or []), *keyboard(("Отмена", CANCEL_CALLBACK))]
 
 
 def keyboard(*items):

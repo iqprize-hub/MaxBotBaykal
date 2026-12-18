@@ -52,6 +52,8 @@ class MenuSection(Base):
     section_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)
+    # Текст экрана раздела; None — показывается стандартная подпись.
+    description: Mapped[str | None] = mapped_column(Text)
 
 
 class InfoHeaderBlock(Base):
@@ -61,6 +63,10 @@ class InfoHeaderBlock(Base):
     header: Mapped[str] = mapped_column(Text)
     section_id: Mapped[int] = mapped_column(
         ForeignKey("menu_sections.section_id", ondelete="CASCADE"),
+    )
+    # None — блок лежит прямо в разделе меню; иначе он вложен в другой блок.
+    parent_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("info_header_blocks.block_id", ondelete="CASCADE"),
     )
     position: Mapped[int] = mapped_column(server_default="0")
     region_id: Mapped[int | None] = mapped_column(

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import signal
+import time
 from contextlib import suppress
 
 from maxapi import Bot
@@ -20,6 +21,7 @@ log = logging.getLogger(__name__)
 
 UPDATE_TYPES = [UpdateType.BOT_STARTED, UpdateType.MESSAGE_CREATED, UpdateType.MESSAGE_CALLBACK]
 DELIVERY_INTERVAL = 2
+PURGE_INTERVAL = 3600  # как часто чистить устаревшие служебные записи (секунды)
 
 
 async def run_polling(bot: Bot, dp, settings: Settings) -> None:
@@ -70,8 +72,10 @@ async def run(settings: Settings, *, seed: bool = False) -> None:
     # БД №1: состояние чата.
     store = Store(settings.state_path)
     store.recover_deliveries()
+    log.info("Очистка состояния чатов: %s", store.purge())
     bot = Bot(token=settings.token, auto_requests=False, auto_check_subscriptions=False)
     worker: asyncio.Task | None = None
+    app: Application | None = None
     try:
         if seed:
             await seed_demo(database)
@@ -81,9 +85,13 @@ async def run(settings: Settings, *, seed: bool = False) -> None:
         dp = build_dispatcher(app, bot)
 
         async def deliveries() -> None:
+            next_purge = time.monotonic() + PURGE_INTERVAL
             while True:
                 try:
                     await app.flush()
+                    if time.monotonic() >= next_purge:
+                        next_purge = time.monotonic() + PURGE_INTERVAL
+                        log.info("Очистка состояния чатов: %s", store.purge())
                 except Exception:
                     log.exception("Ошибка при отправке очереди сообщений")
                 await asyncio.sleep(DELIVERY_INTERVAL)
@@ -98,6 +106,8 @@ async def run(settings: Settings, *, seed: bool = False) -> None:
             worker.cancel()
             with suppress(asyncio.CancelledError):
                 await worker
+        if app is not None:
+            await app.drain()
         await bot.close_session()
         store.close()
         await database.close()
