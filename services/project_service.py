@@ -1,4 +1,4 @@
-from dto import ModerationStatus, Page, ProjectCreateDTO, ProjectDTO, RefKind
+from dto import ModerationStatus, Page, ProjectCreateDTO, ProjectDTO, ProjectUpdateDTO, RefKind
 from exceptions import (
     AdminAuthorizationFailedError,
     InvalidArgumentError,
@@ -21,17 +21,12 @@ class ProjectService:
         self._page_size = page_size
 
     async def submit(self, data: ProjectCreateDTO) -> int:
-        checks = [
-            (RefKind.REGION, data.region_id),
-            (RefKind.LEGAL_FORM, data.legal_form_id),
-            (RefKind.ACTIVITY_KIND, data.activity_kind_id),
-            (RefKind.STAGE, data.stage_id)
-        ]
-
-        for kind, ref_id in checks:
-            if not await self._reference_service.item_exists_by_id(ref_id, kind):
-                raise InvalidArgumentError(f"Передан некорректный id {kind.value}")
-
+        await self._ensure_references(
+            region_id=data.region_id,
+            legal_form_id=data.legal_form_id,
+            activity_kind_id=data.activity_kind_id,
+            stage_id=data.stage_id,
+        )
         return await self._repository.create_project(data)
 
     async def get(self, project_id: int) -> ProjectDTO:
@@ -66,6 +61,18 @@ class ProjectService:
         await self._ensure_project(project_id)
         await self._repository.set_status(project_id, ModerationStatus.REJECTED, admin_id)
 
+    async def update_project(self, admin_id: int, data: ProjectUpdateDTO) -> None:
+        """Изменить проект (например, уже одобренный). Модерационный статус не меняется."""
+        await self._ensure_admin(admin_id)
+        await self._ensure_project(data.id)
+        await self._ensure_references(
+            region_id=data.region_id,
+            legal_form_id=data.legal_form_id,
+            activity_kind_id=data.activity_kind_id,
+            stage_id=data.stage_id,
+        )
+        await self._repository.update_project(data)
+
     async def delete(self, admin_id: int, project_id: int) -> None:
         await self._ensure_admin(admin_id)
         await self._ensure_project(project_id)
@@ -83,6 +90,26 @@ class ProjectService:
     def _validate_page(page: int):
         if page < 0:
             raise InvalidArgumentError("Некорректный номер страницы")
+
+    async def _ensure_references(
+        self,
+        region_id: int | None,
+        legal_form_id: int | None,
+        activity_kind_id: int | None,
+        stage_id: int | None,
+    ) -> None:
+        """Все переданные (не None) id должны существовать в справочниках."""
+        checks = [
+            (RefKind.REGION, region_id),
+            (RefKind.LEGAL_FORM, legal_form_id),
+            (RefKind.ACTIVITY_KIND, activity_kind_id),
+            (RefKind.STAGE, stage_id),
+        ]
+        for kind, ref_id in checks:
+            if ref_id is None:
+                continue
+            if not await self._reference_service.item_exists_by_id(ref_id, kind):
+                raise InvalidArgumentError(f"Передан некорректный id {kind.value}")
 
     async def _ensure_admin(self, admin_id: int) -> None:
         if not self._admin_service.is_admin(admin_id):

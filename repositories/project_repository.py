@@ -1,4 +1,4 @@
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from db.models import (
@@ -9,7 +9,7 @@ from db.models import (
     ProjectStage,
     Region,
 )
-from dto import ModerationStatus, ProjectCreateDTO, ProjectDTO
+from dto import ModerationStatus, ProjectCreateDTO, ProjectDTO, ProjectUpdateDTO
 
 
 class ProjectRepository:
@@ -148,6 +148,39 @@ class ProjectRepository:
                 )
             )
             await session.execute(statement)
+            await session.commit()
+
+    async def update_project(self, data: ProjectUpdateDTO) -> None:
+        """Меняет только переданные поля; фото заменяются целиком. Статус не затрагивается."""
+        async with self._session_factory() as session:
+            project = await session.get(Project, data.id)
+            if project is None:
+                return
+
+            if data.title is not None:
+                project.project_name = data.title
+            if data.description is not None:
+                project.description = data.description
+            if data.url is not None:
+                project.project_link = data.url.strip() or None
+            if data.region_id is not None:
+                project.region_id = data.region_id
+            if data.legal_form_id is not None:
+                project.form_id = data.legal_form_id
+            if data.activity_kind_id is not None:
+                project.activity_kind_id = data.activity_kind_id
+            if data.stage_id is not None:
+                project.stage_id = data.stage_id
+
+            if data.photo_tokens is not None:
+                await session.execute(
+                    delete(ProjectPhoto).where(ProjectPhoto.project_id == data.id)
+                )
+                session.add_all(
+                    ProjectPhoto(project_id=data.id, token=token, position=position)
+                    for position, token in enumerate(data.photo_tokens)
+                )
+
             await session.commit()
 
     async def delete(self, project_id: int) -> None:

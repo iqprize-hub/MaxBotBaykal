@@ -13,11 +13,19 @@ from bot_app.domain import Incoming
 from bot_app.runner import UPDATE_TYPES, run_polling, run_webhook
 from bot_app.storage import Store
 from db import Database
-from dto import BlockCreateDTO, BlockUpdateDTO, QuestionCreateDTO, SectionUpdateDTO
+from dto import (
+    BlockCreateDTO,
+    BlockUpdateDTO,
+    ProjectCreateDTO,
+    ProjectUpdateDTO,
+    QuestionCreateDTO,
+    SectionUpdateDTO,
+)
 from exceptions import (
     AdminAuthorizationFailedError,
     BlockNotFoundError,
     InvalidArgumentError,
+    ProjectNotFoundError,
     SectionOperationError,
 )
 
@@ -1023,6 +1031,323 @@ async def test_regular_section_editor_is_unchanged(env):
     labels = [t for t, _ in buttons(last(env, ADMIN))]
     assert "Что здесь можно сделать" in labels and "Выберите регион" not in last(env, ADMIN)["text"]
     assert {EDIT_DESC, ADD_NESTED} <= set(labels)
+
+
+# --- редактирование и удаление одобренных проектов --------------------------
+
+
+async def make_project(env, title="Чистая река", approved=True, photos=()):
+    pid = await env.services.projects.submit(
+        ProjectCreateDTO(
+            author_user_id=USER,
+            title=title,
+            description="Убираем берег реки",
+            url="https://example.org/river",
+            region_id=1,
+            legal_form_id=1,
+            activity_kind_id=1,
+            stage_id=1,
+            photo_tokens=list(photos),
+        )
+    )
+    if approved:
+        await env.services.projects.approve(ADMIN, pid)
+    return pid
+
+
+async def open_project_editor(env, title="Чистая река"):
+    """Админ: кабинет -> Одобренные проекты -> проект."""
+    await env.say(ADMIN, "/admin")
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Одобренные проекты"))
+    await env.say(ADMIN, callback=find(last(env, ADMIN), title))
+    return last(env, ADMIN)
+
+
+async def edit_text_field(env, button, value):
+    """Нажать кнопку правки поля, ввести значение, подтвердить. Возвращает предпросмотр."""
+    await env.say(ADMIN, callback=find(last(env, ADMIN), button))
+    await env.say(ADMIN, value)
+    return last(env, ADMIN)
+
+
+@pytest.mark.asyncio
+async def test_admin_lists_only_approved_projects_for_editing(env):
+    await make_project(env, "Одобренный")
+    await make_project(env, "На проверке", approved=False)
+
+    await env.say(ADMIN, "/admin")
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Одобренные проекты"))
+
+    labels = [t for t, _ in buttons(last(env, ADMIN))]
+    assert "Одобренный" in labels and "На проверке" not in labels
+
+
+@pytest.mark.asyncio
+async def test_project_editor_shows_card_and_actions(env):
+    await make_project(env, photos=["t1", "t2"])
+
+    card = await open_project_editor(env)
+
+    assert "Чистая река" in card["text"] and "Убираем берег реки" in card["text"]
+    assert "Забайкальский край" in card["text"] and "https://example.org/river" in card["text"]
+    assert card["photos"] == ["t1", "t2"]
+    assert {
+        "Изменить название", "Изменить описание", "Изменить ссылку", "Убрать ссылку",
+        "Заменить фото", "Убрать фото", "Изменить регион", "Изменить форму организации",
+        "Изменить направление", "Изменить стадию", "⚠️ Удалить проект ⚠️", "← Назад",
+    } <= {t for t, _ in buttons(card)}
+
+
+@pytest.mark.asyncio
+async def test_admin_edits_title_and_description_of_approved_project(env):
+    pid = await make_project(env)
+    await open_project_editor(env)
+
+    preview = await edit_text_field(env, "Изменить название", "Чистая река Селенга")
+    assert "Название:" in preview["text"] and "Чистая река Селенга" in preview["text"]
+    assert (await env.services.projects.get(pid)).title == "Чистая река"   # пока не сохранено
+    await env.say(ADMIN, callback=find(preview, "Сохранить"))
+
+    saved = last(env, ADMIN)
+    assert "Сохранено" in saved["text"] and find(saved, "К проекту")
+    await env.say(ADMIN, callback=find(saved, "К проекту"))
+    preview = await edit_text_field(env, "Изменить описание", "Новое описание проекта")
+    assert "Описание:" in preview["text"]
+    await env.say(ADMIN, callback=find(preview, "Сохранить"))
+
+    project = await env.services.projects.get(pid)
+    assert (project.title, project.description) == ("Чистая река Селенга", "Новое описание проекта")
+    assert project.moderation_status == "approved"           # остался одобренным
+    # пользователи видят изменения в списке одобренных проектов
+    await env.say(USER, callback="projects:0")
+    assert "Чистая река Селенга" in [t for t, _ in buttons(last(env, USER))]
+    await env.say(USER, callback=f"project:{pid}")
+    assert "Новое описание проекта" in last(env, USER)["text"]
+
+
+@pytest.mark.asyncio
+async def test_project_text_input_is_validated(env):
+    pid = await make_project(env)
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Изменить название"))
+
+    await env.say(ADMIN, "x" * 201)
+
+    assert "слишком длинный" in last(env, ADMIN)["text"]
+    assert find(last(env, ADMIN), "Отмена") == "cancel"
+    assert (await env.services.projects.get(pid)).title == "Чистая река"
+
+
+@pytest.mark.asyncio
+async def test_admin_changes_and_removes_project_link(env):
+    pid = await make_project(env)
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Изменить ссылку"))
+
+    for bad in ("http://example.org", "не ссылка", "https://"):
+        await env.say(ADMIN, bad)
+        assert "https://" in last(env, ADMIN)["text"]
+    assert (await env.services.projects.get(pid)).url == "https://example.org/river"
+
+    await env.say(ADMIN, "https://example.org/new")
+    preview = last(env, ADMIN)
+    assert "Ссылка:" in preview["text"]
+    await env.say(ADMIN, callback=find(preview, "Сохранить"))
+    assert (await env.services.projects.get(pid)).url == "https://example.org/new"
+
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Убрать ссылку"))
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Сохранить"))
+    assert (await env.services.projects.get(pid)).url is None
+    assert "Убрать ссылку" not in [t for t, _ in buttons(await open_project_editor(env))]
+
+
+@pytest.mark.asyncio
+async def test_admin_changes_reference_fields_of_project(env):
+    await add_region(env, "Республика Бурятия")
+    pid = await make_project(env)
+    await open_project_editor(env)
+
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Изменить регион"))
+    picker = last(env, ADMIN)
+    assert {"Забайкальский край", "Республика Бурятия"} <= {t for t, _ in buttons(picker)}
+    await env.say(ADMIN, callback=find(picker, "Республика Бурятия"))
+    preview = last(env, ADMIN)
+    assert "Регион: Республика Бурятия" in preview["text"]
+    assert (await env.services.projects.get(pid)).region == "Забайкальский край"
+    await env.say(ADMIN, callback=find(preview, "Сохранить"))
+    assert (await env.services.projects.get(pid)).region == "Республика Бурятия"
+
+    for button, choice, attribute in (
+        ("Изменить форму организации", "Инициативная группа", "legal_form"),
+        ("Изменить направление", "Образование", "activity_kind"),
+        ("Изменить стадию", "Реализуется", "stage"),
+    ):
+        await open_project_editor(env)
+        await env.say(ADMIN, callback=find(last(env, ADMIN), button))
+        await env.say(ADMIN, callback=find(last(env, ADMIN), choice))
+        await env.say(ADMIN, callback=find(last(env, ADMIN), "Сохранить"))
+        assert getattr(await env.services.projects.get(pid), attribute) == choice
+
+
+@pytest.mark.asyncio
+async def test_reference_picker_back_returns_to_project(env):
+    await make_project(env)
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Изменить стадию"))
+    picker = last(env, ADMIN)
+
+    await env.say(ADMIN, callback=find(picker, "← Назад"), source=picker)
+
+    assert "Чистая река" in last(env, ADMIN)["text"] and "Изменить стадию" in [
+        t for t, _ in buttons(last(env, ADMIN))
+    ]
+    assert env.transport.deleted == env.transport.mids_of(picker)
+
+
+@pytest.mark.asyncio
+async def test_admin_replaces_and_removes_project_photos(env):
+    pid = await make_project(env, photos=["old"])
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Заменить фото"))
+
+    await env.say(ADMIN, "просто текст")
+    assert "фотографий" in last(env, ADMIN)["text"]
+
+    await env.say(ADMIN, photos=["n1", "n2", "n1"])
+    preview = last(env, ADMIN)
+    assert preview["photos"] == ["n1", "n2"]                       # дубликаты убраны
+    await env.say(ADMIN, callback=find(preview, "Сохранить"))
+    assert (await env.services.projects.get(pid)).photo_tokens == ["n1", "n2"]
+
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Убрать фото"))
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Сохранить"))
+    assert (await env.services.projects.get(pid)).photo_tokens == []
+
+
+@pytest.mark.asyncio
+async def test_admin_deletes_approved_project(env):
+    pid = await make_project(env, photos=["t1"])
+    other = await make_project(env, "Другой проект")
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "⚠️ Удалить проект ⚠️"))
+
+    confirm = last(env, ADMIN)
+    assert "Чистая река" in confirm["text"] and "нельзя отменить" in confirm["text"]
+    assert (await env.services.projects.get(pid)).title == "Чистая река"   # до подтверждения цел
+
+    await env.say(ADMIN, callback=find(confirm, "Да, удалить"))
+
+    assert "удалён" in last(env, ADMIN)["text"]
+    with pytest.raises(ProjectNotFoundError):
+        await env.services.projects.get(pid)
+    assert (await env.services.projects.get(other)).title == "Другой проект"
+    async with env.db.session_factory() as session:
+        from sqlalchemy import func, select
+
+        from db.models import ProjectPhoto
+
+        assert await session.scalar(select(func.count(ProjectPhoto.photo_id))) == 0
+
+    # пользователи больше не видят проект
+    await env.say(USER, callback="projects:0")
+    assert [t for t, _ in buttons(last(env, USER)) if t != "В меню"] == ["Другой проект"]
+    await env.say(USER, callback=f"project:{pid}")
+    assert "Не удалось найти" in last(env, USER)["text"]
+
+    # «К списку» ведёт в список оставшихся одобренных проектов
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "К списку"))
+    assert "Другой проект" in [t for t, _ in buttons(last(env, ADMIN))]
+
+
+@pytest.mark.asyncio
+async def test_admin_can_cancel_project_deletion(env):
+    pid = await make_project(env)
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "⚠️ Удалить проект ⚠️"))
+
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "Отменить"))
+
+    assert (await env.services.projects.get(pid)).title == "Чистая река"
+    assert "Изменить название" in [t for t, _ in buttons(last(env, ADMIN))]   # вернулись в редактор
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_is_protected_from_double_confirmation(env):
+    pid = await make_project(env)
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), "⚠️ Удалить проект ⚠️"))
+    confirm = last(env, ADMIN)
+    assert env.store.claim(f"delproject:{pid}", ADMIN)   # параллельное нажатие уже взяло блокировку
+
+    await env.say(ADMIN, callback=find(confirm, "Да, удалить"))
+
+    assert "уже удаляется или удалён" in last(env, ADMIN)["text"]
+    assert (await env.services.projects.get(pid)).title == "Чистая река"
+
+
+@pytest.mark.asyncio
+async def test_pending_project_cannot_be_opened_in_editor(env):
+    pid = await make_project(env, "На проверке", approved=False)
+    await env.say(ADMIN, "/admin")
+    nonce = env.store.session(ADMIN)["nonce"]
+
+    await env.say(ADMIN, callback=f"a:editproject:{pid}|{nonce}")
+
+    assert "только одобренные" in last(env, ADMIN)["text"]
+    assert "Изменить название" not in [t for t, _ in buttons(last(env, ADMIN))]
+
+
+@pytest.mark.asyncio
+async def test_non_admin_cannot_edit_or_delete_projects(env):
+    pid = await make_project(env)
+    for callback in (
+        "a:approved:0|x", f"a:editproject:{pid}|x", f"a:delete_project:{pid}|x",
+        "a:delete_project_do|x", "a:save|x",
+    ):
+        await env.say(USER, callback=callback)
+        assert "только для администраторов" in last(env, USER)["text"]
+    assert (await env.services.projects.get(pid)).title == "Чистая река"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "button", ["Изменить название", "Изменить описание", "Изменить ссылку", "Заменить фото"]
+)
+async def test_project_edit_prompts_have_cancel_to_admin_menu(env, button):
+    await make_project(env)
+    await open_project_editor(env)
+    await env.say(ADMIN, callback=find(last(env, ADMIN), button))
+    prompt = last(env, ADMIN)
+
+    assert find(prompt, "Отмена") == "cancel" and "/cancel" not in prompt["text"]
+    await env.say(ADMIN, callback=find(prompt, "Отмена"))
+
+    assert last(env, ADMIN)["text"].startswith(ADMIN_MENU)
+
+
+@pytest.mark.asyncio
+async def test_project_service_rules(env):
+    projects = env.services.projects
+    pid = await make_project(env)
+
+    with pytest.raises(AdminAuthorizationFailedError):
+        await projects.update_project(USER, ProjectUpdateDTO(id=pid, title="Чужой"))
+    with pytest.raises(AdminAuthorizationFailedError):
+        await projects.delete(USER, pid)
+    with pytest.raises(ProjectNotFoundError):
+        await projects.update_project(ADMIN, ProjectUpdateDTO(id=999, title="Нет"))
+    for field in ("region_id", "legal_form_id", "activity_kind_id", "stage_id"):
+        with pytest.raises(InvalidArgumentError):
+            broken = ProjectUpdateDTO(id=pid, title="Не должно сохраниться", **{field: 999})
+            await projects.update_project(ADMIN, broken)
+    assert (await projects.get(pid)).title == "Чистая река"        # ничего не изменилось
+
+    await projects.update_project(ADMIN, ProjectUpdateDTO(id=pid, title="Новое", stage_id=2))
+    changed = await projects.get(pid)
+    assert (changed.title, changed.stage) == ("Новое", "Реализуется")
+    assert changed.moderation_status == "approved"
 
 
 @pytest.mark.asyncio

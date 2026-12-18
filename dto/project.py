@@ -19,6 +19,21 @@ class ProjectCreateDTO(BaseModel):
     photo_tokens: list[str] = Field(default_factory=list, max_length=10)
 
 
+class ProjectUpdateDTO(BaseModel):
+    """Частичное изменение проекта. Что не передано (None), то не меняется."""
+    id: int
+    title: str | None = Field(default=None, min_length=1, max_length=TITLE_MAX)
+    description: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX)
+    # Пустая строка убирает ссылку.
+    url: str | None = Field(default=None, max_length=URL_MAX)
+    region_id: int | None = None
+    legal_form_id: int | None = None
+    activity_kind_id: int | None = None
+    stage_id: int | None = None
+    # Пустой список убирает все фото, None оставляет как есть.
+    photo_tokens: list[str] | None = Field(default=None, max_length=10)
+
+
 class ProjectDTO(ReadDTO):
     id: int
     author_user_id: int
