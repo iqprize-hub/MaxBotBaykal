@@ -12,7 +12,7 @@ from db.models import (
     ProjectStage,
     Region,
 )
-from dto import ModerationStatus, ProjectCreateDTO
+from dto import ModerationStatus, ProjectCreateDTO, ProjectUpdateDTO
 from repositories import ProjectRepository
 
 
@@ -196,3 +196,101 @@ async def test_invalid_reference_rolls_back(project_db: Database) -> None:
 
     assert projects == []
     assert total == 0
+
+
+async def _add_second_references(db: Database) -> None:
+    async with db.session_factory() as session:
+        session.add_all(
+            [
+                Region(region_id=2, region_name="Иркутская область"),
+                LegalForm(form_id=2, form_name="Инициативная группа"),
+                ActivityKind(type_id=2, type_name="Образование"),
+                ProjectStage(stage_id=2, stage_name="Реализуется"),
+            ]
+        )
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_update_project_changes_only_given_fields(project_db: Database) -> None:
+    await _add_second_references(project_db)
+    repository = ProjectRepository(project_db.session_factory)
+    project_id = await _create_project(repository, "Старое название", photo_tokens=["a", "b"])
+    await repository.set_status(project_id, ModerationStatus.APPROVED, admin_id=1)
+
+    await repository.update_project(
+        ProjectUpdateDTO(id=project_id, title="Новое название", url="https://example.org/new")
+    )
+
+    project = await repository.get_project(project_id)
+    assert project is not None
+    assert (project.title, project.url) == ("Новое название", "https://example.org/new")
+    assert project.description == "Описание проекта"          # не тронуто
+    assert project.photo_tokens == ["a", "b"]                  # фото не менялись
+    assert project.moderation_status == ModerationStatus.APPROVED   # статус сохранён
+
+    await repository.update_project(
+        ProjectUpdateDTO(
+            id=project_id,
+            description="Новое описание",
+            region_id=2,
+            legal_form_id=2,
+            activity_kind_id=2,
+            stage_id=2,
+        )
+    )
+    project = await repository.get_project(project_id)
+    assert project is not None
+    assert project.description == "Новое описание"
+    assert (project.region, project.legal_form) == ("Иркутская область", "Инициативная группа")
+    assert (project.activity_kind, project.stage) == ("Образование", "Реализуется")
+    assert project.title == "Новое название"
+
+
+@pytest.mark.asyncio
+async def test_update_project_url_and_photos_can_be_cleared(project_db: Database) -> None:
+    repository = ProjectRepository(project_db.session_factory)
+    project_id = await repository.create_project(
+        ProjectCreateDTO(
+            author_user_id=100, title="П", description="О", url="https://example.org",
+            region_id=1, legal_form_id=1, activity_kind_id=1, stage_id=1,
+            photo_tokens=["a", "b"],
+        )
+    )
+
+    # Замена фото: порядок сохраняется, старые удаляются.
+    await repository.update_project(ProjectUpdateDTO(id=project_id, photo_tokens=["c", "d", "e"]))
+    assert (await repository.get_project(project_id)).photo_tokens == ["c", "d", "e"]  # type: ignore[union-attr]
+
+    await repository.update_project(ProjectUpdateDTO(id=project_id, url="", photo_tokens=[]))
+    project = await repository.get_project(project_id)
+    assert project is not None
+    assert project.url is None and project.photo_tokens == []
+
+    async with project_db.session_factory() as session:
+        leftovers = await session.scalars(select(ProjectPhoto))
+        assert list(leftovers) == []
+
+
+@pytest.mark.asyncio
+async def test_update_unknown_project_is_noop(project_db: Database) -> None:
+    repository = ProjectRepository(project_db.session_factory)
+
+    await repository.update_project(ProjectUpdateDTO(id=999, title="Нет такого"))
+
+    assert not await repository.project_exists_by_id(999)
+
+
+@pytest.mark.asyncio
+async def test_delete_project_removes_its_photos(project_db: Database) -> None:
+    repository = ProjectRepository(project_db.session_factory)
+    project_id = await _create_project(repository, "К удалению", photo_tokens=["a", "b"])
+    keep = await _create_project(repository, "Остаётся", photo_tokens=["z"])
+
+    await repository.delete(project_id)
+
+    assert await repository.get_project(project_id) is None
+    async with project_db.session_factory() as session:
+        tokens = list(await session.scalars(select(ProjectPhoto.token)))
+    assert tokens == ["z"]
+    assert await repository.project_exists_by_id(keep)
