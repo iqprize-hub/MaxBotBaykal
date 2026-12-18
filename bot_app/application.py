@@ -9,6 +9,7 @@ from dto import (
     BlockUpdateDTO,
     MenuKind,
     ProjectCreateDTO,
+    ProjectUpdateDTO,
     QuestionCreateDTO,
     SectionCreateDTO,
     SectionUpdateDTO,
@@ -35,6 +36,27 @@ from .domain import (
 )
 
 log = logging.getLogger(__name__)
+
+# Правка одобренного проекта: какие поля можно менять в экране «a:edit» (по виду объекта).
+EDITABLE_FIELDS = {
+    "block": ("title", "body", "photos"),
+    "project": ("title", "description", "url", "photos"),
+}
+# Справочные поля проекта: ключ в callback -> (поле DTO, метод ReferenceService, подпись).
+PROJECT_REFS = {
+    "region": ("region_id", "regions", "Регион"),
+    "legal_form": ("legal_form_id", "legal_forms", "Форма организации"),
+    "activity_kind": ("activity_kind_id", "activity_kinds", "Направление"),
+    "stage": ("stage_id", "stages", "Стадия"),
+}
+PROJECT_FIELD_PROMPTS = {
+    "title": "Пришлите новое название проекта. До 200 символов.",
+    "description": "Пришлите новое описание проекта. До 3500 символов.",
+    "url": "Пришлите новую ссылку на проект, она должна начинаться с https://. До 500 символов.",
+    "photos": "Пришлите от 1 до 10 фото проекта (как изображения, не файлом). "
+    "Они заменят текущие.",
+}
+PROJECT_FIELD_LABELS = {"title": "Название", "description": "Описание", "url": "Ссылка"}
 
 # id обрабатываемого события: все сообщения, отправленные в ответ на него, образуют «экран».
 _current_event = contextvars.ContextVar("current_event", default="")
@@ -183,6 +205,7 @@ class Application:
             self.buttons(
                 uid,
                 ("Проекты на проверке", "a:pending:0"),
+                ("Одобренные проекты", "a:approved:0"),
                 ("Вопросы без ответа", "a:questions:0"),
                 ("Редактировать информацию", "a:edit_menu"),
                 ("В меню", "home"),
@@ -529,6 +552,59 @@ class Application:
                 keyboard(*buttons, ("В меню", "home")),
             )
 
+    async def approved_admin(self, uid, page):
+        """Админ: список одобренных проектов, из которого проект открывается на редактирование."""
+        data = await self.services.projects.approved_projects(page)
+        buttons = [(x.title, f"a:editproject:{x.id}") for x in data.items]
+        if page:
+            buttons.append(back_button(f"a:approved:{page - 1}"))
+        if (page + 1) * data.page_size < data.total:
+            buttons.append(("Дальше →", f"a:approved:{page + 1}"))
+        self.store.set_session(uid, "a:list")
+        self.send(
+            uid,
+            "✅ Одобренные проекты. Выберите проект для редактирования."
+            if data.items
+            else "Одобренных проектов пока нет.",
+            self.buttons(uid, *buttons, ("В кабинет", "a:home")),
+        )
+
+    async def edit_project(self, uid, pid):
+        """Карточка одобренного проекта с кнопками правки и удаления."""
+        p = await self.services.projects.get(pid)
+        if p.moderation_status != "approved":
+            self.send(
+                uid,
+                "Редактировать можно только одобренные проекты.",
+                self.buttons(uid, ("К списку", "a:approved:0")),
+            )
+            return
+        self.store.set_session(uid, "a:edit", {"kind": "project", "id": pid, "changes": {}})
+        text = (
+            f"✏️ {p.title}\n{p.region} · {p.legal_form} · {p.activity_kind} · {p.stage}\n"
+            f"Ссылка: {p.url or 'не указана'}\nФото: {len(p.photo_tokens)}\n\n{p.description}"
+        )
+        buttons = [
+            ("Изменить название", "a:field:title"),
+            ("Изменить описание", "a:field:description"),
+            ("Изменить ссылку", "a:field:url"),
+        ]
+        if p.url:
+            buttons.append(("Убрать ссылку", "a:clear_project_url"))
+        buttons.append(("Заменить фото", "a:field:photos"))
+        if p.photo_tokens:
+            buttons.append(("Убрать фото", "a:clear_photo"))
+        buttons += [
+            ("Изменить регион", "a:pickref:region:0"),
+            ("Изменить форму организации", "a:pickref:legal_form:0"),
+            ("Изменить направление", "a:pickref:activity_kind:0"),
+            ("Изменить стадию", "a:pickref:stage:0"),
+            ("⚠️ Удалить проект ⚠️", f"a:delete_project:{pid}"),
+            back_button("a:approved:0"),
+            ("В кабинет", "a:home"),
+        ]
+        self.send(uid, text, self.buttons(uid, *buttons), p.photo_tokens)
+
     async def project(self, uid, pid, pending=False):
         p = await self.services.projects.get(pid)
         if not pending and p.moderation_status != "approved":
@@ -699,6 +775,15 @@ class Application:
                     )
                     return
                 data["changes"]["photo_tokens"] = tokens
+            elif field == "url":
+                if not value or len(value) > 500 or not valid_url(value):
+                    self.send(
+                        uid,
+                        "Пришлите ссылку, которая начинается с https:// (до 500 символов).",
+                        with_cancel(),
+                    )
+                    return
+                data["changes"]["url"] = value
             else:
                 if not value or len(value) > (200 if field == "title" else 3500):
                     self.send(
@@ -710,14 +795,17 @@ class Application:
                     return
                 data["changes"][field] = value
             self.store.set_session(uid, "a:editpreview", data)
+            changes = data["changes"]
+            shown = str(
+                changes.get("body")
+                or changes.get("description")
+                or changes.get("url")
+                or changes.get("title", "Фотографии обновлены")
+            )
+            label = PROJECT_FIELD_LABELS.get(field) if data.get("kind") == "project" else None
             self.send(
                 uid,
-                "Предпросмотр изменений 👇\n\n"
-                + str(
-                    data["changes"].get("body")
-                    or data["changes"].get("description")
-                    or data["changes"].get("title", "Фотографии обновлены")
-                ),
+                "Предпросмотр изменений 👇\n\n" + (f"{label}:\n{shown}" if label else shown),
                 self.buttons(uid, ("Сохранить", "a:save"), ("Отменить", "a:home")),
                 data["changes"].get("photo_tokens"),
             )
@@ -1307,15 +1395,115 @@ class Application:
                 ),
             )
         elif (
-            action == "field" and s["phase"] == "a:edit" and parts[1] in ["title", "body", "photos"]
+            action == "field"
+            and s["phase"] == "a:edit"
+            and parts[1] in EDITABLE_FIELDS.get(s["data"].get("kind"), ())
         ):
             field = parts[1]
             self.store.set_session(uid, "a:editinput:" + field, s["data"])
+            if s["data"]["kind"] == "project":
+                prompt = PROJECT_FIELD_PROMPTS[field]
+            else:
+                prompt = (
+                    "Пришлите новое содержимое.\n"
+                    "Фото отправляйте как изображения (до 10). "
+                    "Текст до 3500, заголовок до 200 символов."
+                )
+            self.send(uid, prompt, with_cancel())
+        elif action == "approved":
+            await self.approved_admin(uid, int(parts[1]))
+        elif action == "editproject":
+            await self.edit_project(uid, int(parts[1]))
+        elif (
+            action == "clear_project_url"
+            and s["phase"] == "a:edit"
+            and s["data"].get("kind") == "project"
+        ):
+            data = s["data"]
+            data["changes"] = {"url": ""}
+            self.store.set_session(uid, "a:editpreview", data)
             self.send(
                 uid,
-                "Пришлите новое содержимое.\n"
-                "Фото отправляйте как изображения (до 10). Текст до 3500, заголовок до 200 символов.",  # noqa: E501
-                with_cancel(),
+                "Ссылка на проект будет удалена.",
+                self.buttons(uid, ("Сохранить", "a:save"), ("Отменить", "a:home")),
+            )
+        elif (
+            action in ("pickref", "setref")
+            and s["phase"] == "a:edit"
+            and s["data"].get("kind") == "project"
+            and parts[1] in PROJECT_REFS
+        ):
+            key, method, label = PROJECT_REFS[parts[1]]
+            items = await getattr(self.services.references, method)()
+            pid = s["data"]["id"]
+            if action == "pickref":
+                page = int(parts[2]) if len(parts) > 2 else 0
+                if page < 0 or page * PAGE_SIZE >= max(len(items), 1):
+                    page = 0
+                buttons = self.reference_buttons(
+                    items, page, f"a:setref:{parts[1]}", f"a:pickref:{parts[1]}"
+                )
+                self.send(
+                    uid,
+                    f"{label}: выберите новое значение.",
+                    self.buttons(uid, *buttons, back_button(f"a:editproject:{pid}")),
+                )
+            else:
+                item = next((x for x in items if x.id == int(parts[2])), None)
+                if item is None:
+                    self.send(
+                        uid,
+                        "Такого значения нет в справочнике.",
+                        self.buttons(uid, back_button(f"a:editproject:{pid}")),
+                    )
+                    return
+                data = s["data"]
+                data["changes"] = {key: item.id}
+                self.store.set_session(uid, "a:editpreview", data)
+                self.send(
+                    uid,
+                    f"Предпросмотр изменений 👇\n\n{label}: {item.name}",
+                    self.buttons(uid, ("Сохранить", "a:save"), ("Отменить", "a:home")),
+                )
+        elif action == "delete_project":
+            pid = int(parts[1])
+            p = await self.services.projects.get(pid)
+            self.store.set_session(
+                uid, "a:delete_project_confirm", {"id": pid, "title": p.title}
+            )
+            self.send(
+                uid,
+                f"⚠️ Удалить проект «{p.title}»?\n"
+                "Он пропадёт из списка одобренных проектов вместе с фотографиями.\n"
+                "Это действие нельзя отменить.",
+                self.buttons(
+                    uid,
+                    ("Да, удалить", "a:delete_project_do"),
+                    ("Отменить", f"a:editproject:{pid}"),
+                ),
+            )
+        elif action == "delete_project_do" and s["phase"] == "a:delete_project_confirm":
+            pid, title = s["data"]["id"], s["data"]["title"]
+            resource = f"delproject:{pid}"
+            # Защита от повторного нажатия: проект удаляется один раз.
+            if not self.store.claim(resource, uid):
+                self.send(
+                    uid,
+                    "Проект уже удаляется или удалён.",
+                    self.buttons(uid, ("К списку", "a:approved:0")),
+                )
+                return
+            try:
+                await self.services.projects.delete(uid, pid)
+            except Exception:
+                self.store.release_claim(resource)
+                raise
+            self.store.finish_claim(resource, "deleted")
+            self.store.set_session(uid, "admin")
+            self.send(
+                uid,
+                f"✅ Проект «{title}» удалён.",
+                self.buttons(uid, ("К списку", "a:approved:0"), ("В кабинет", "a:home")),
             )
         elif action == "clear_photo" and s["phase"] == "a:edit":
             data = s["data"]
@@ -1334,9 +1522,17 @@ class Application:
                 self.buttons(uid, ("Удалить", "a:delete_menu_section"), ("Отменить", "a:home")),
             )
         elif action == "save" and s["phase"] == "a:editpreview":
-            await self.save_edit(uid, s["data"])
+            edited = s["data"]
+            await self.save_edit(uid, edited)
             self.store.set_session(uid, "admin")
-            self.send(uid, "✅ Сохранено.", self.buttons(uid, ("В кабинет", "a:home")))
+            rows = [("В кабинет", "a:home")]
+            if edited["kind"] == "project":
+                rows = [
+                    ("К проекту", f"a:editproject:{edited['id']}"),
+                    ("К списку", "a:approved:0"),
+                    *rows,
+                ]
+            self.send(uid, "✅ Сохранено.", self.buttons(uid, *rows))
 
     def section_preview(self, uid, data):
         """Предпросмотр нового раздела меню перед сохранением."""
@@ -1386,6 +1582,22 @@ class Application:
     async def save_edit(self, uid, d) -> None:
         """Сохраняет правку целиком через MenuService (тексты и токены фото — в бизнес-БД)."""
         changes = d["changes"]
+        if d["kind"] == "project":
+            await self.services.projects.update_project(
+                uid,
+                ProjectUpdateDTO(
+                    id=d["id"],
+                    title=changes.get("title"),
+                    description=changes.get("description"),
+                    url=changes.get("url"),
+                    region_id=changes.get("region_id"),
+                    legal_form_id=changes.get("legal_form_id"),
+                    activity_kind_id=changes.get("activity_kind_id"),
+                    stage_id=changes.get("stage_id"),
+                    photo_tokens=changes.get("photo_tokens"),
+                ),
+            )
+            return
         if d["kind"] == "section":
             await self.services.menu.update_section(
                 uid,
