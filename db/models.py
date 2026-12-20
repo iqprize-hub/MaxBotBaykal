@@ -5,10 +5,23 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
+    """Базовый класс для всех ORM-моделей приложения.
+
+    Хранит общий реестр метаданных (``Base.metadata``), в котором
+    регистрируются таблицы всех унаследованных моделей.
+    """
+
     pass
 
 
 class Region(Base):
+    """Справочник регионов.
+
+    Attributes:
+        region_id: Первичный ключ региона.
+        region_name: Название региона (уникальное).
+    """
+
     __tablename__ = "regions"
 
     region_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -16,6 +29,13 @@ class Region(Base):
 
 
 class LegalForm(Base):
+    """Справочник организационно-правовых форм.
+
+    Attributes:
+        form_id: Первичный ключ формы.
+        form_name: Название организационно-правовой формы (уникальное).
+    """
+
     __tablename__ = "legal_forms"
 
     form_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -23,6 +43,13 @@ class LegalForm(Base):
 
 
 class ActivityKind(Base):
+    """Справочник видов деятельности.
+
+    Attributes:
+        type_id: Первичный ключ вида деятельности.
+        type_name: Название вида деятельности (уникальное).
+    """
+
     __tablename__ = "types_of_activity"
 
     type_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -30,6 +57,13 @@ class ActivityKind(Base):
 
 
 class ProjectStage(Base):
+    """Справочник стадий проекта.
+
+    Attributes:
+        stage_id: Первичный ключ стадии.
+        stage_name: Название стадии проекта (уникальное).
+    """
+
     __tablename__ = "project_stages"
 
     stage_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -37,9 +71,18 @@ class ProjectStage(Base):
 
 
 class AdminInfo(Base):
+    """Администраторы бота.
+
+    Attributes:
+        user_id: Идентификатор пользователя в мессенджере. Задаётся
+            извне, а не генерируется базой данных.
+        added_at: Дата и время добавления администратора.
+    """
+
     __tablename__ = "admin_info"
 
     user_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    # server_default: время проставляет сама БД в момент вставки записи.
     added_at: Mapped[datetime] = mapped_column(
         DateTime(),
         server_default=func.now(),
@@ -47,6 +90,14 @@ class AdminInfo(Base):
 
 
 class MenuSection(Base):
+    """Раздел меню бота.
+
+    Attributes:
+        section_id: Первичный ключ раздела.
+        name: Название раздела.
+        kind: Тип раздела.
+    """
+
     __tablename__ = "menu_sections"
 
     section_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -55,6 +106,17 @@ class MenuSection(Base):
 
 
 class InfoHeaderBlock(Base):
+    """Информационный блок (заголовок) внутри раздела меню.
+
+    Attributes:
+        block_id: Первичный ключ блока.
+        header: Текст заголовка блока.
+        section_id: Раздел меню, которому принадлежит блок.
+        position: Порядковая позиция блока внутри раздела.
+        region_id: Регион, к которому относится блок. ``None``, если блок
+            не привязан к конкретному региону.
+    """
+
     __tablename__ = "info_header_blocks"
 
     block_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -69,6 +131,18 @@ class InfoHeaderBlock(Base):
 
 
 class DetailedInfoHeader(Base):
+    """Подробный ответ к информационному блоку.
+
+    Связь с ``InfoHeaderBlock`` один к одному: у блока может быть
+    не более одной подробной информации.
+
+    Attributes:
+        header_id: Первичный ключ записи.
+        block_id: Блок, к которому относится подробный ответ.
+        answer: Текст подробного ответа.
+        source_url: Ссылка на источник информации (необязательна).
+    """
+
     __tablename__ = "detailed_info_header"
 
     header_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -81,6 +155,15 @@ class DetailedInfoHeader(Base):
 
 
 class BlockPhoto(Base):
+    """Фотография, прикреплённая к информационному блоку.
+
+    Attributes:
+        photo_id: Первичный ключ фотографии.
+        block_id: Блок, к которому прикреплена фотография.
+        token: Токен загруженного изображения.
+        position: Порядковая позиция фотографии среди фото блока.
+    """
+
     __tablename__ = "block_photo"
 
     photo_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -92,6 +175,29 @@ class BlockPhoto(Base):
 
 
 class Project(Base):
+    """Проект, отправленный пользователем на модерацию.
+
+    Допустимые значения ``status``: ``pending`` (на рассмотрении),
+    ``approved`` (одобрен), ``rejected`` (отклонён).
+
+    Attributes:
+        project_id: Первичный ключ проекта.
+        author_id: Идентификатор автора в мессенджере.
+        project_name: Название проекта.
+        description: Описание проекта.
+        project_link: Ссылка на проект (необязательна).
+        region_id: Регион проекта.
+        form_id: Организационно-правовая форма.
+        stage_id: Стадия проекта.
+        activity_kind_id: Вид деятельности.
+        status: Статус модерации. По умолчанию ``pending``.
+        created_at: Дата и время создания заявки.
+        reviewed_at: Дата и время рассмотрения. ``None``, если проект
+            ещё не рассмотрен.
+        reviewed_by: Идентификатор модератора, рассмотревшего проект.
+            ``None``, если проект ещё не рассмотрен.
+    """
+
     __tablename__ = "projects"
     __table_args__ = (CheckConstraint("status IN ('pending', 'approved', 'rejected')"),)
 
@@ -122,6 +228,15 @@ class Project(Base):
 
 
 class ProjectPhoto(Base):
+    """Фотография, прикреплённая к проекту.
+
+    Attributes:
+        photo_id: Первичный ключ фотографии.
+        project_id: Проект, к которому прикреплена фотография.
+        token: Токен загруженного изображения.
+        position: Порядковая позиция фотографии среди фото проекта.
+    """
+
     __tablename__ = "project_photo"
 
     photo_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -133,6 +248,22 @@ class ProjectPhoto(Base):
 
 
 class UserQuestion(Base):
+    """Вопрос пользователя и ответ на него.
+
+    Attributes:
+        question_id: Первичный ключ вопроса.
+        user_id: Идентификатор пользователя, задавшего вопрос.
+        topic: Тема вопроса.
+        text: Текст вопроса.
+        phone: Контактный телефон (необязателен).
+        email: Контактный адрес электронной почты (необязателен).
+        is_answered: Признак того, что на вопрос уже ответили.
+        answer: Текст ответа. ``None``, пока ответа нет.
+        answered_by: Идентификатор отвечавшего. ``None``, пока ответа нет.
+        created_at: Дата и время создания вопроса.
+        answered_at: Дата и время ответа. ``None``, пока ответа нет.
+    """
+
     __tablename__ = "user_questions"
     __table_args__ = (CheckConstraint("is_answered IN (0, 1)"),)
 
@@ -142,6 +273,7 @@ class UserQuestion(Base):
     text: Mapped[str] = mapped_column(Text)
     phone: Mapped[str | None] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(Text)
+    # По умолчанию вопрос считается неотвеченным (0).
     is_answered: Mapped[bool] = mapped_column(server_default="0")
     answer: Mapped[str | None] = mapped_column(Text)
     answered_by: Mapped[int | None]
@@ -152,6 +284,7 @@ class UserQuestion(Base):
     answered_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
+# Публичный интерфейс модуля
 __all__ = [
     "ActivityKind",
     "AdminInfo",

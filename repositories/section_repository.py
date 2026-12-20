@@ -15,7 +15,20 @@ from dto import (
 
 
 class SectionRepository:
+    """Репозиторий для работы с разделами меню и информационными блоками.
+
+    Инкапсулирует доступ к таблицам ``menu_sections``,
+    ``info_header_blocks``, ``detailed_info_header`` и ``block_photo``.
+    Наружу отдаёт DTO, а не ORM-модели. Для каждой операции открывается
+    отдельная короткая сессия.
+    """
+
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        """Создать репозиторий.
+
+        Args:
+            session_factory: Фабрика асинхронных сессий SQLAlchemy.
+        """
         self._session_factory = session_factory
 
     async def blocks(
@@ -24,13 +37,25 @@ class SectionRepository:
         limit: int,
         offset: int,
     ) -> tuple[list[BlockDTO], int]:
+        """Получить страницу блоков указанного раздела.
+
+        Блоки отсортированы по позиции внутри раздела.
+
+        Args:
+            section_id: Идентификатор раздела меню.
+            limit: Максимальное число блоков на странице.
+            offset: Сколько блоков пропустить от начала выборки.
+
+        Returns:
+            Кортеж из двух элементов: список DTO блоков текущей страницы
+            и общее число блоков в разделе (без учёта ``limit`` и
+            ``offset``, удобно для постраничной навигации).
+        """
         async with self._session_factory() as session:
             condition = InfoHeaderBlock.section_id == section_id
-
             total = await session.scalar(
                 select(func.count(InfoHeaderBlock.block_id)).where(condition)
             )
-
             result = await session.execute(
                 select(InfoHeaderBlock)
                 .where(condition)
@@ -51,7 +76,24 @@ class SectionRepository:
         limit: int,
         offset: int,
     ) -> tuple[list[BlockDTO], int]:
+        """Получить страницу блоков, доступных для указанного региона.
+
+        В выборку попадают блоки, привязанные к этому региону, а также
+        общие блоки без привязки к региону (``region_id`` равен ``None``).
+
+        Args:
+            region_id: Идентификатор региона.
+            limit: Максимальное число блоков на странице.
+            offset: Сколько блоков пропустить от начала выборки.
+
+        Returns:
+            Кортеж из двух элементов: список DTO блоков текущей страницы
+            и общее число подходящих блоков (без учёта ``limit`` и
+            ``offset``).
+        """
         async with self._session_factory() as session:
+            # Блоки без региона считаются общими и показываются
+            # во всех регионах.
             condition = or_(
                 InfoHeaderBlock.region_id == region_id,
                 InfoHeaderBlock.region_id.is_(None),
@@ -76,12 +118,26 @@ class SectionRepository:
             return items, int(total or 0)
 
     async def get_main_menu(self) -> list[MenuSectionDTO]:
+        """Получить все разделы главного меню.
+
+        Returns:
+            Список DTO разделов, отсортированный по идентификатору
+            (то есть в порядке создания).
+        """
         async with self._session_factory() as session:
             result = await session.execute(select(MenuSection).order_by(MenuSection.section_id))
 
             return [self._to_section_dto(section) for section in result.scalars().all()]
 
     async def get_section(self, menu_section_id: int) -> MenuSectionDTO | None:
+        """Получить раздел меню по идентификатору.
+
+        Args:
+            menu_section_id: Идентификатор раздела.
+
+        Returns:
+            DTO раздела либо ``None``, если раздел не найден.
+        """
         async with self._session_factory() as session:
             section = await session.get(MenuSection, menu_section_id)
 
@@ -91,6 +147,18 @@ class SectionRepository:
             return self._to_section_dto(section)
 
     async def block_detail(self, block_id: int) -> BlockDetailDTO | None:
+        """Получить подробную информацию о блоке.
+
+        Объединяет данные блока, его подробный ответ и фотографии.
+
+        Args:
+            block_id: Идентификатор блока.
+
+        Returns:
+            DTO с подробной информацией (заголовок, текст, источник,
+            регион, токены фотографий в заданном порядке) либо ``None``,
+            если блок не найден или у него нет подробной информации.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 select(InfoHeaderBlock, DetailedInfoHeader)
@@ -121,6 +189,20 @@ class SectionRepository:
             )
 
     async def create_section(self, data: SectionCreateDTO) -> int:
+        """Создать раздел меню.
+
+        Новый раздел создаётся с типом ``MenuKind.CONTENT``.
+
+        Args:
+            data: Данные нового раздела. Название обрезается по краям
+                от пробелов.
+
+        Returns:
+            Идентификатор созданного раздела.
+
+        Raises:
+            ValueError: Если название пустое или состоит из пробелов.
+        """
         title = data.title.strip() if data.title else ""
         if not title:
             raise ValueError("Название раздела не может быть пустым")
@@ -138,6 +220,19 @@ class SectionRepository:
             return section_id
 
     async def update_section(self, data: SectionUpdateDTO) -> None:
+        """Обновить раздел меню.
+
+        Изменяются только переданные поля. Если раздела с таким
+        идентификатором нет, ничего не происходит.
+
+        Args:
+            data: Данные для обновления. Если ``title`` равен ``None``,
+                название не меняется.
+
+        Raises:
+            ValueError: Если новое название пустое или состоит
+                из пробелов.
+        """
         async with self._session_factory() as session:
             section = await session.get(MenuSection, data.id)
             if section is None:
@@ -152,6 +247,16 @@ class SectionRepository:
             await session.commit()
 
     async def delete_section(self, section_id: int) -> None:
+        """Удалить раздел меню.
+
+        Блоки раздела, их подробная информация и фотографии удаляются
+        вместе с ним за счёт каскадного удаления на уровне БД
+        (``ON DELETE CASCADE``). Если раздела с таким идентификатором
+        нет, ничего не происходит.
+
+        Args:
+            section_id: Идентификатор раздела.
+        """
         async with self._session_factory() as session:
             section = await session.get(MenuSection, section_id)
             if section is None:
@@ -161,6 +266,18 @@ class SectionRepository:
             await session.commit()
 
     async def create_block(self, data: BlockCreateDTO) -> int:
+        """Создать информационный блок с подробной информацией и фото.
+
+        Блок, его подробный ответ и фотографии сохраняются в одной
+        транзакции. Блок добавляется в конец раздела.
+
+        Args:
+            data: Данные нового блока: раздел, заголовок, текст,
+                источник, регион и токены фотографий.
+
+        Returns:
+            Идентификатор созданного блока.
+        """
         async with self._session_factory() as session:
             max_position = await session.scalar(
                 select(func.max(InfoHeaderBlock.position)).where(
@@ -177,7 +294,6 @@ class SectionRepository:
             )
             session.add(block)
 
-            # Сначала получаем block_id: подробная информация ссылается на него.
             await session.flush()
 
             block_id = block.block_id
@@ -193,6 +309,22 @@ class SectionRepository:
             return block_id
 
     async def update_block(self, data: BlockUpdateDTO) -> None:
+        """Обновить информационный блок.
+
+        Изменяются только те поля, которые были явно переданы в DTO.
+
+        Args:
+            data: Данные для обновления. Поведение по полям:
+                ``title`` и ``body`` меняются, если переданы и не равны
+                ``None``; ``source_url`` и ``region_id`` меняются, если
+                переданы, при этом ``None`` сбрасывает значение;
+                ``photo_tokens`` при передаче полностью заменяет набор
+                фотографий блока.
+
+        Raises:
+            ValueError: Если новый заголовок или текст пустые либо
+                состоят из пробелов.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 select(InfoHeaderBlock, DetailedInfoHeader)
@@ -222,6 +354,8 @@ class SectionRepository:
                     raise ValueError("Содержимое блока не может быть пустым")
                 detail.answer = body
 
+            # Для source_url и region_id None — допустимое значение,
+            # поэтому проверяется только факт передачи поля.
             if "source_url" in fields:
                 detail.source_url = data.source_url
 
@@ -235,6 +369,14 @@ class SectionRepository:
             await session.commit()
 
     async def delete_block(self, block_id: int) -> None:
+        """Удалить информационный блок.
+
+        Подробная информация и фотографии блока удаляются вместе с ним.
+        Если блока с таким идентификатором нет, ничего не происходит.
+
+        Args:
+            block_id: Идентификатор блока.
+        """
         async with self._session_factory() as session:
             block = await session.get(InfoHeaderBlock, block_id)
             if block is None:
@@ -245,6 +387,16 @@ class SectionRepository:
 
     @staticmethod
     def _photos(block_id: int, tokens: list[str]) -> list[BlockPhoto]:
+        """Создать ORM-объекты фотографий блока.
+
+        Args:
+            block_id: Идентификатор блока, к которому относятся фото.
+            tokens: Токены фотографий в нужном порядке.
+
+        Returns:
+            Список объектов ``BlockPhoto``. Позиция каждого фото
+            равна его индексу в списке ``tokens``.
+        """
         return [
             BlockPhoto(block_id=block_id, token=token, position=position)
             for position, token in enumerate(tokens)
@@ -252,6 +404,18 @@ class SectionRepository:
 
     @staticmethod
     def _to_section_dto(section: MenuSection) -> MenuSectionDTO:
+        """Преобразовать ORM-модель раздела в DTO.
+
+        Args:
+            section: ORM-модель раздела меню.
+
+        Returns:
+            DTO раздела.
+
+        Raises:
+            ValueError: Если тип раздела в БД не соответствует ни
+                одному значению ``MenuKind``.
+        """
         return MenuSectionDTO(
             id=section.section_id,
             title=section.name,
@@ -260,6 +424,14 @@ class SectionRepository:
 
     @staticmethod
     def _to_block_dto(block: InfoHeaderBlock) -> BlockDTO:
+        """Преобразовать ORM-модель блока в краткое DTO.
+
+        Args:
+            block: ORM-модель информационного блока.
+
+        Returns:
+            DTO блока (только идентификатор и заголовок).
+        """
         return BlockDTO(
             id=block.block_id,
             title=block.header,
