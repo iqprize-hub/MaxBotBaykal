@@ -18,7 +18,7 @@ from dto.menu import (
     SectionCreateDTO,
     SectionUpdateDTO,
 )
-from dto.project import ProjectCreateDTO, ProjectDTO
+from dto.project import ProjectCreateDTO, ProjectDTO, ProjectUpdateDTO
 from dto.question import AnswerResult, QuestionCreateDTO, QuestionDTO
 
 __all__ = [
@@ -26,6 +26,6 @@ __all__ = [
     "RefKind", "TITLE_MAX", "TEXT_MAX", "URL_MAX",
     "BlockCreateDTO", "BlockDetailDTO", "BlockDTO", "BlockUpdateDTO",
     "MenuKind", "MenuSectionDTO", "SectionCreateDTO", "SectionUpdateDTO",
-    "ProjectCreateDTO", "ProjectDTO",
+    "ProjectCreateDTO", "ProjectDTO", "ProjectUpdateDTO",
     "QuestionCreateDTO", "QuestionDTO", "AnswerResult"
 ]

@@ -25,6 +25,8 @@ from services import AdminService
 
 class MenuService:
     _BLOCK_HOLDER_KINDS = frozenset({MenuKind.CONTENT, MenuKind.MY_REGION})
+    # У «Лучших практик» и «Задать вопрос» тексты служебные, описание им не нужно.
+    _DESCRIBABLE_KINDS = frozenset({MenuKind.CONTENT, MenuKind.MY_REGION})
 
     def __init__(self, admin_service: AdminService, repository: SectionRepository, page_size: int):
         self.admin_service = admin_service
@@ -51,11 +53,28 @@ class MenuService:
 
         return Page(items=items, total=total, page=page, page_size=self._page_size)
 
-    async def region_blocks(self, region_id: int, page: int = 0) -> Page[BlockDTO]:
+    async def child_blocks(self, parent_block_id: int, page: int = 0) -> Page[BlockDTO]:
+        """Блоки, вложенные непосредственно в указанный блок."""
+        if page < 0:
+            raise InvalidArgumentError("Некорректный номер страницы")
+        await self._ensure_block_exists(parent_block_id)
+        items, total = await self._repository.child_blocks(
+            parent_block_id, self._page_size, page * self._page_size)
+        self._blocks_validate(items, total, page)
+
+        return Page(items=items, total=total, page=page, page_size=self._page_size)
+
+    async def region_blocks(
+        self, region_id: int | None, page: int = 0, section_id: int | None = None
+    ) -> Page[BlockDTO]:
+        """Блоки региона; region_id=None — блоки без региона (нужны только администратору).
+
+        section_id (необязательно) ограничивает выборку одним разделом меню.
+        """
         if page < 0:
             raise InvalidArgumentError("Некорректный номер страницы")
         items, total = await self._repository.get_by_region_blocks(
-            region_id, self._page_size, page * self._page_size)
+            region_id, self._page_size, page * self._page_size, section_id)
         self._blocks_validate(items, total, page)
 
         return Page(items=items, total=total, page=page, page_size=self._page_size)
@@ -71,13 +90,18 @@ class MenuService:
         return block_detail
 
     # для админов (права проверяются через AdminFilter)
-    async def create_section(self, admin_id: int, data: SectionCreateDTO) -> int:
+    async def create_menu_section(self, admin_id: int, data: SectionCreateDTO) -> int:
         await self._ensure_admin(admin_id)
         return await self._repository.create_section(data)
 
     async def update_section(self, admin_id: int, data: SectionUpdateDTO) -> None:
+        """Изменить раздел меню: название (только обычные разделы) и/или описание."""
         await self._ensure_admin(admin_id)
-        await self._ensure_editable_section(data.id)
+        section = await self._get_section(data.id)
+        if data.title is not None and section.kind != MenuKind.CONTENT:
+            raise SectionOperationError("Секция системная")
+        if data.description is not None and section.kind not in self._DESCRIBABLE_KINDS:
+            raise SectionOperationError("У этой секции нет описания")
         await self._repository.update_section(data)
 
     async def delete_section(self, admin_id: int, section_id: int) -> None:
@@ -85,9 +109,31 @@ class MenuService:
         await self._ensure_editable_section(section_id)
         await self._repository.delete_section(section_id)
 
-    async def create_block(self, admin_id: int, data: BlockCreateDTO) -> int:
+    async def block_for_edit(self, admin_id: int, block_id: int) -> BlockDetailDTO:
+        """Блок для экрана редактирования.
+
+        В отличие от block_detail не требует, чтобы у блока был текст: блок без описания
+        администратор тоже должен уметь открыть и удалить.
+        """
         await self._ensure_admin(admin_id)
-        await self._ensure_block_holder_section(data.menu_section_id)
+        block = await self._repository.block_detail(block_id, require_detail=False)
+        if block is None:
+            raise BlockNotFoundError("Блока не существует")
+        return block
+
+    async def nested_blocks_count(self, block_id: int) -> int:
+        """Сколько блоков будет удалено вместе с указанным (все уровни вложенности)."""
+        await self._ensure_block_exists(block_id)
+        return await self._repository.count_nested_blocks(block_id)
+
+    async def create_block(self, admin_id: int, data: BlockCreateDTO) -> int:
+        """Создать блок в разделе меню (data.section_id) или внутри другого блока
+        (data.parent_block_id)."""
+        await self._ensure_admin(admin_id)
+        if data.parent_block_id is not None:
+            await self._ensure_block_exists(data.parent_block_id)
+        else:
+            await self._ensure_block_holder_section(data.section_id)
         return await self._repository.create_block(data)
 
     async def update_block(self, admin_id: int, data: BlockUpdateDTO) -> None:
@@ -96,8 +142,9 @@ class MenuService:
         await self._repository.update_block(data)
 
     async def delete_block(self, admin_id: int, block_id: int) -> None:
+        """Удалить блок вместе со всеми вложенными в него блоками."""
         await self._ensure_admin(admin_id)
-        await self._ensure_block(block_id)
+        await self._ensure_block_exists(block_id)
         await self._repository.delete_block(block_id)
 
     # Вспомогательные методы
@@ -128,9 +175,14 @@ class MenuService:
             raise SectionOperationError("Секция не содержит блоков")
 
     async def _ensure_admin(self, admin_id: int) -> None:
-        if not self.admin_service.is_admin(admin_id):#здесь убрал
+        if not self.admin_service.is_admin(admin_id):
             raise AdminAuthorizationFailedError("Пользователь не является администратором")
 
     async def _ensure_block(self, block_id: int) -> None:
         if await self._repository.block_detail(block_id) is None:
+            raise BlockNotFoundError("Блока не существует")
+
+    async def _ensure_block_exists(self, block_id: int) -> None:
+        """Блок есть в БД (необязательно с текстом, в отличие от _ensure_block)."""
+        if await self._repository.block_detail(block_id, require_detail=False) is None:
             raise BlockNotFoundError("Блока не существует")

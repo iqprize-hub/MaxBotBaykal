@@ -8,14 +8,14 @@ BEGIN TRANSACTION;
 -- ---------------------------------------------------------------
 -- Администраторы. Замените id на реальные id пользователей MAX.
 -- ---------------------------------------------------------------
-INSERT OR IGNORE INTO admin_info (user_id) VALUES (123456789);
+INSERT OR IGNORE INTO admin_info (user_id) VALUES (448878324);
 
 -- ---------------------------------------------------------------
 -- Кнопки главного меню (порядок = порядок section_id).
 -- kind: content | best_practices | my_region | ask_question
 -- ---------------------------------------------------------------
 INSERT INTO menu_sections (name, kind)
-SELECT 'О проекте', 'content'
+SELECT 'О программе Ай! Байкальская деревня', 'content'
 WHERE NOT EXISTS (SELECT 1 FROM menu_sections WHERE kind = 'content' AND name = 'О проекте');
 
 INSERT INTO menu_sections (name, kind)
