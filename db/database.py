@@ -13,6 +13,10 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
+# Колонки, добавленные уже после первого релиза схемы. schema.sql делает
+# CREATE TABLE IF NOT EXISTS и не умеет менять существующие таблицы, поэтому для баз,
+# созданных старой версией, недостающие колонки добавляются отдельно.
+# Формат: (таблица, колонка, оператор добавления). Новая колонка обязана быть NULL-able.
 _COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     (
         "info_header_blocks",
@@ -62,13 +66,22 @@ class Database:
 
         if self.db_path == ":memory:":
             url = "sqlite+aiosqlite:///:memory:"
+            # StaticPool заставляет использовать одно и то же соединение.
+            # Без него каждое новое соединение получило бы свою пустую
+            # БД в памяти, и созданные таблицы были бы недоступны.
             self.engine: AsyncEngine = create_async_engine(
                 url,
                 poolclass=StaticPool,
             )
         else:
+            # Раскрываем "~" и приводим путь к абсолютному, чтобы результат
+            # не зависел от текущей рабочей директории процесса.
             path = Path(self.db_path).expanduser().resolve()
+            # Создаём родительские каталоги, иначе SQLite не сможет
+            # создать файл базы данных.
             path.parent.mkdir(parents=True, exist_ok=True)
+            # as_posix() нужен, чтобы в URL были прямые слеши,
+            # в том числе на Windows.
             url = f"sqlite+aiosqlite:///{path.as_posix()}"
             self.engine = create_async_engine(url)
 
@@ -87,6 +100,9 @@ class Database:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
 
+        # expire_on_commit=False: после commit объекты остаются доступными.
+        # В асинхронном коде обращение к «протухшему» атрибуту вызвало бы
+        # неявную ленивую подгрузку, которая в async-сессии недопустима.
         self.session_factory = async_sessionmaker(
             bind=self.engine,
             class_=AsyncSession,
@@ -107,12 +123,18 @@ class Database:
             FileNotFoundError: Если файл схемы не найден.
             ValueError: Если в файле схемы есть незавершённый SQL-оператор.
         """
+        # utf-8-sig автоматически отбрасывает BOM, который часто
+        # добавляют Windows-редакторы в начало файла.
         script = self.schema_path.read_text(encoding="utf-8-sig")
 
         async with self.engine.begin() as connection:
+            # Сначала миграции: индексы в schema.sql могут ссылаться на новые колонки.
             await _apply_column_migrations(connection)
 
             for statement in _split_sql_statements(script):
+                # Управлением транзакцией занимается SQLAlchemy.
+                # Явные BEGIN/COMMIT из скрипта пропускаем: они конфликтуют
+                # с уже открытой транзакцией и ломали бы атомарность.
                 normalized = statement.strip().rstrip(";").strip().upper()
                 if normalized in {"BEGIN TRANSACTION", "COMMIT"}:
                     continue
@@ -137,11 +159,11 @@ async def _apply_column_migrations(connection: AsyncConnection) -> None:
             выполняются изменения.
     """
     for table, column, statement in _COLUMN_MIGRATIONS:
-    
+        # Во втором поле каждой строки PRAGMA table_info лежит имя колонки.
         result = await connection.exec_driver_sql(f'PRAGMA table_info("{table}")')
         columns = {row[1] for row in result.fetchall()}
 
-       
+        # Таблицы ещё нет (чистая БД) — её создаст schema.sql уже с нужной колонкой.
         if columns and column not in columns:
             await connection.exec_driver_sql(statement)
 
@@ -171,9 +193,12 @@ def _split_sql_statements(script: str) -> Iterator[str]:
         # лежит один или несколько завершённых операторов.
         if sqlite3.complete_statement(buffer):
             statement = buffer.strip()
+            # Пустые буферы (например, одни комментарии/пробелы) пропускаем.
             if statement:
                 yield statement
             buffer = ""
 
+    # Если после обработки всех строк в буфере остался непустой текст,
+    # значит, последний оператор не закрыт (например, нет ";").
     if buffer.strip():
         raise ValueError("schema.sql содержит незавершённый SQL-оператор")
