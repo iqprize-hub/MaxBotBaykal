@@ -18,7 +18,7 @@ class ProjectRepository:
     Инкапсулирует доступ к таблицам ``projects`` и ``project_photo``,
     а также подтягивает названия из справочников (регион, организационно-
     правовая форма, вид деятельности, стадия). Наружу отдаёт DTO, а не
-    ORM-модели. 
+    ORM-модели.
     """
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -104,7 +104,7 @@ class ProjectRepository:
             )
             photo_tokens = [photo.token for photo in photos_result.scalars().all()]
 
-            project, region, legal_form, activity_kind, stage = row 
+            project, region, legal_form, activity_kind, stage = row
             return self._to_project_dto(
                 project,
                 region,
@@ -171,7 +171,7 @@ class ProjectRepository:
         for photo in photos_result.scalars().all():
             photo_tokens[photo.project_id].append(photo.token)
 
-        items = [ 
+        items = [
             self._to_project_dto(
                 project,
                 region,
