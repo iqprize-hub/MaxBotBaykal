@@ -5,12 +5,27 @@ from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
 from sqlalchemy.pool import StaticPool
+
+_COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    (
+        "info_header_blocks",
+        "parent_block_id",
+        'ALTER TABLE "info_header_blocks" ADD COLUMN "parent_block_id" INTEGER '
+        'REFERENCES "info_header_blocks"("block_id") ON DELETE CASCADE',
+    ),
+    (
+        "menu_sections",
+        "description",
+        'ALTER TABLE "menu_sections" ADD COLUMN "description" TEXT',
+    ),
+)
 
 
 class Database:
@@ -79,11 +94,14 @@ class Database:
         )
 
     async def init_schema(self) -> None:
-        """Применить schema.sql в одной транзакции.
+        """Довести существующие таблицы до актуального вида и применить schema.sql.
 
-        Читает файл схемы, разбивает его на отдельные SQL-операторы и
-        выполняет их последовательно. Если любой оператор завершится
-        ошибкой, вся транзакция откатывается.
+        Сначала добавляются недостающие колонки (см. ``_COLUMN_MIGRATIONS``),
+        затем читается файл схемы, разбивается на отдельные SQL-операторы и
+        выполняется последовательно. Всё выполняется в одной транзакции: если
+        любой оператор завершится ошибкой, она откатывается целиком. Метод
+        идемпотентен: его можно вызывать при каждом старте, данные при этом
+        не затрагиваются.
 
         Raises:
             FileNotFoundError: Если файл схемы не найден.
@@ -92,6 +110,8 @@ class Database:
         script = self.schema_path.read_text(encoding="utf-8-sig")
 
         async with self.engine.begin() as connection:
+            await _apply_column_migrations(connection)
+
             for statement in _split_sql_statements(script):
                 normalized = statement.strip().rstrip(";").strip().upper()
                 if normalized in {"BEGIN TRANSACTION", "COMMIT"}:
@@ -101,9 +121,29 @@ class Database:
 
     async def close(self) -> None:
         """Закрыть подключения к базе данных.
-        Освобождает все соединения пула. 
+        Освобождает все соединения пула.
         """
         await self.engine.dispose()
+
+
+async def _apply_column_migrations(connection: AsyncConnection) -> None:
+    """Добавить недостающие колонки в таблицы, созданные старой версией схемы.
+
+    Для каждой записи из ``_COLUMN_MIGRATIONS`` проверяет, есть ли колонка
+    в таблице, и если нет, выполняет оператор добавления.
+
+    Args:
+        connection: Открытое соединение, в рамках транзакции которого
+            выполняются изменения.
+    """
+    for table, column, statement in _COLUMN_MIGRATIONS:
+    
+        result = await connection.exec_driver_sql(f'PRAGMA table_info("{table}")')
+        columns = {row[1] for row in result.fetchall()}
+
+       
+        if columns and column not in columns:
+            await connection.exec_driver_sql(statement)
 
 
 def _split_sql_statements(script: str) -> Iterator[str]:

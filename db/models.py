@@ -96,6 +96,8 @@ class MenuSection(Base):
         section_id: Первичный ключ раздела.
         name: Название раздела.
         kind: Тип раздела.
+        description: Текст экрана раздела. ``None``, если описание не
+            задано: тогда показывается стандартная подпись.
     """
 
     __tablename__ = "menu_sections"
@@ -103,16 +105,24 @@ class MenuSection(Base):
     section_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)
+    # Текст экрана раздела; None — показывается стандартная подпись.
+    description: Mapped[str | None] = mapped_column(Text)
 
 
 class InfoHeaderBlock(Base):
     """Информационный блок (заголовок) внутри раздела меню.
 
+    Блоки образуют дерево: блок может быть вложен в другой блок.
+
     Attributes:
         block_id: Первичный ключ блока.
         header: Текст заголовка блока.
-        section_id: Раздел меню, которому принадлежит блок.
-        position: Порядковая позиция блока внутри раздела.
+        section_id: Раздел меню, которому принадлежит блок. У вложенного
+            блока совпадает с разделом родителя.
+        parent_block_id: Родительский блок. ``None``, если блок лежит
+            прямо в разделе меню.
+        position: Порядковая позиция блока среди «соседей» (блоков с тем
+            же родителем или, для корневых блоков, того же раздела).
         region_id: Регион, к которому относится блок. ``None``, если блок
             не привязан к конкретному региону.
     """
@@ -121,10 +131,17 @@ class InfoHeaderBlock(Base):
 
     block_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     header: Mapped[str] = mapped_column(Text)
+    # CASCADE: при удалении раздела удаляются и все его блоки.
     section_id: Mapped[int] = mapped_column(
         ForeignKey("menu_sections.section_id", ondelete="CASCADE"),
     )
+    # None — блок лежит прямо в разделе меню; иначе он вложен в другой блок.
+    # Самоссылка: CASCADE удаляет вложенные блоки вместе с родителем.
+    parent_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("info_header_blocks.block_id", ondelete="CASCADE"),
+    )
     position: Mapped[int] = mapped_column(server_default="0")
+    # RESTRICT: регион нельзя удалить, пока на него ссылаются блоки.
     region_id: Mapped[int | None] = mapped_column(
         ForeignKey("regions.region_id", ondelete="RESTRICT"),
     )
@@ -146,6 +163,8 @@ class DetailedInfoHeader(Base):
     __tablename__ = "detailed_info_header"
 
     header_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    # unique=True превращает связь «один ко многим» в «один к одному».
+    # CASCADE: при удалении блока подробный ответ удаляется вместе с ним.
     block_id: Mapped[int] = mapped_column(
         ForeignKey("info_header_blocks.block_id", ondelete="CASCADE"),
         unique=True,
@@ -167,6 +186,7 @@ class BlockPhoto(Base):
     __tablename__ = "block_photo"
 
     photo_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    # CASCADE: при удалении блока удаляются и его фотографии.
     block_id: Mapped[int] = mapped_column(
         ForeignKey("info_header_blocks.block_id", ondelete="CASCADE"),
     )
@@ -199,6 +219,8 @@ class Project(Base):
     """
 
     __tablename__ = "projects"
+    # Ограничение на уровне БД: статус не может принимать
+    # значения вне списка допустимых.
     __table_args__ = (CheckConstraint("status IN ('pending', 'approved', 'rejected')"),)
 
     project_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -206,6 +228,8 @@ class Project(Base):
     project_name: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text)
     project_link: Mapped[str | None] = mapped_column(Text)
+    # RESTRICT для всех справочников ниже: нельзя удалить запись справочника,
+    # пока на неё ссылается хотя бы один проект.
     region_id: Mapped[int] = mapped_column(
         ForeignKey("regions.region_id", ondelete="RESTRICT"),
     )
@@ -218,6 +242,7 @@ class Project(Base):
     activity_kind_id: Mapped[int] = mapped_column(
         ForeignKey("types_of_activity.type_id", ondelete="RESTRICT"),
     )
+    # Новые проекты попадают на модерацию со статусом "pending".
     status: Mapped[str] = mapped_column(Text, server_default="pending")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(),
@@ -240,6 +265,7 @@ class ProjectPhoto(Base):
     __tablename__ = "project_photo"
 
     photo_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    # CASCADE: при удалении проекта удаляются и его фотографии.
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.project_id", ondelete="CASCADE"),
     )
@@ -265,6 +291,8 @@ class UserQuestion(Base):
     """
 
     __tablename__ = "user_questions"
+    # В SQLite нет отдельного типа boolean, поэтому флаг хранится как 0/1,
+    # а ограничение не даёт записать в него другое значение.
     __table_args__ = (CheckConstraint("is_answered IN (0, 1)"),)
 
     question_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -284,7 +312,8 @@ class UserQuestion(Base):
     answered_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
-# Публичный интерфейс модуля
+# Публичный интерфейс модуля: список моделей, доступных при
+# `from module import *` (в алфавитном порядке).
 __all__ = [
     "ActivityKind",
     "AdminInfo",
