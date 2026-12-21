@@ -13,10 +13,37 @@ from dto import ModerationStatus, ProjectCreateDTO, ProjectDTO, ProjectUpdateDTO
 
 
 class ProjectRepository:
+    """Репозиторий для работы с проектами и их фотографиями.
+
+    Инкапсулирует доступ к таблицам ``projects`` и ``project_photo``,
+    а также подтягивает названия из справочников (регион, организационно-
+    правовая форма, вид деятельности, стадия). Наружу отдаёт DTO, а не
+    ORM-модели.
+    """
+
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        """Создать репозиторий.
+
+        Args:
+            session_factory: Фабрика асинхронных сессий SQLAlchemy,
+                с помощью которой выполняются все запросы к БД.
+        """
         self._session_factory = session_factory
 
     async def create_project(self, project_create_dto: ProjectCreateDTO) -> int:
+        """Создать проект вместе с его фотографиями.
+
+        Проект и фотографии сохраняются в одной транзакции: если что-то
+        пойдёт не так, не будет создан ни проект, ни фото. Новый проект
+        получает статус ``pending`` (значение по умолчанию на уровне БД).
+
+        Args:
+            project_create_dto: Данные для создания проекта, включая
+                токены фотографий.
+
+        Returns:
+            Идентификатор созданного проекта.
+        """
         async with self._session_factory() as session:
             project = Project(
                 author_id=project_create_dto.author_user_id,
@@ -33,6 +60,8 @@ class ProjectRepository:
 
             project_id = project.project_id
 
+            # position берётся из порядка токенов в DTO, чтобы сохранить
+            # порядок фотографий, заданный пользователем.
             photos = [
                 ProjectPhoto(
                     project_id=project_id,
@@ -47,6 +76,16 @@ class ProjectRepository:
             return project_id
 
     async def get_project(self, project_id: int) -> ProjectDTO | None:
+        """Получить проект по идентификатору.
+
+        Args:
+            project_id: Идентификатор проекта.
+
+        Returns:
+            DTO проекта с названиями из справочников и токенами
+            фотографий в заданном порядке, либо ``None``, если проект
+            не найден.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 self._select_with_references().where(Project.project_id == project_id)
@@ -55,7 +94,6 @@ class ProjectRepository:
 
             if row is None:
                 return None
-
             photos_result = await session.execute(
                 select(ProjectPhoto)
                 .where(ProjectPhoto.project_id == project_id)
@@ -66,7 +104,7 @@ class ProjectRepository:
             )
             photo_tokens = [photo.token for photo in photos_result.scalars().all()]
 
-            project, region, legal_form, activity_kind, stage = row 
+            project, region, legal_form, activity_kind, stage = row
             return self._to_project_dto(
                 project,
                 region,
@@ -82,6 +120,22 @@ class ProjectRepository:
         limit: int,
         offset: int,
     ) -> tuple[list[ProjectDTO], int]:
+        """Получить страницу проектов с указанным статусом модерации.
+
+        Проекты отсортированы от новых к старым. Фотографии для всех
+        проектов страницы загружаются одним запросом, чтобы не делать
+        отдельный запрос на каждый проект.
+
+        Args:
+            status: Статус модерации, по которому выполняется отбор.
+            limit: Максимальное число проектов на странице.
+            offset: Сколько проектов пропустить от начала выборки.
+
+        Returns:
+            Кортеж из двух элементов: список DTO проектов текущей
+            страницы и общее число проектов с этим статусом (без учёта
+            ``limit`` и ``offset``, удобно для постраничной навигации).
+        """
         async with self._session_factory() as session:
             condition = Project.status == status.value
 
@@ -103,7 +157,6 @@ class ProjectRepository:
                 return [], int(total or 0)
 
             project_ids = [row[0].project_id for row in rows]
-
             photos_result = await session.execute(
                 select(ProjectPhoto)
                 .where(ProjectPhoto.project_id.in_(project_ids))
@@ -118,7 +171,7 @@ class ProjectRepository:
         for photo in photos_result.scalars().all():
             photo_tokens[photo.project_id].append(photo.token)
 
-        items = [ 
+        items = [
             self._to_project_dto(
                 project,
                 region,
@@ -137,6 +190,17 @@ class ProjectRepository:
         status: ModerationStatus,
         admin_id: int,
     ) -> None:
+        """Изменить статус модерации проекта.
+
+        Вместе со статусом фиксируется, кто и когда рассмотрел проект.
+        Если проекта с таким идентификатором нет, ничего не происходит
+        и ошибка не возникает.
+
+        Args:
+            project_id: Идентификатор проекта.
+            status: Новый статус модерации.
+            admin_id: Идентификатор администратора, принявшего решение.
+        """
         async with self._session_factory() as session:
             statement = (
                 update(Project)
@@ -144,6 +208,7 @@ class ProjectRepository:
                 .values(
                     status=status.value,
                     reviewed_by=admin_id,
+                    # Время проставляет сама БД в момент обновления.
                     reviewed_at=func.now(),
                 )
             )
@@ -184,6 +249,15 @@ class ProjectRepository:
             await session.commit()
 
     async def delete(self, project_id: int) -> None:
+        """Удалить проект.
+
+        Фотографии проекта удаляются вместе с ним за счёт каскадного
+        удаления на уровне БД (``ON DELETE CASCADE``). Если проекта
+        с таким идентификатором нет, ничего не происходит.
+
+        Args:
+            project_id: Идентификатор проекта.
+        """
         async with self._session_factory() as session:
             project = await session.get(Project, project_id)
             if project is None:
@@ -193,6 +267,14 @@ class ProjectRepository:
             await session.commit()
 
     async def project_exists_by_id(self, project_id: int) -> bool:
+        """Проверить, существует ли проект с указанным идентификатором.
+
+        Args:
+            project_id: Идентификатор проекта.
+
+        Returns:
+            ``True``, если проект существует, иначе ``False``.
+        """
         async with self._session_factory() as session:
             existing_id = await session.scalar(
                 select(Project.project_id).where(Project.project_id == project_id).limit(1)
@@ -201,6 +283,17 @@ class ProjectRepository:
 
     @staticmethod
     def _select_with_references():
+        """Собрать базовый запрос проекта с названиями из справочников.
+
+        К таблице проектов присоединяются справочники региона,
+        организационно-правовой формы, вида деятельности и стадии.
+        Вызывающий код может дополнять запрос условиями, сортировкой
+        и ограничениями.
+
+        Returns:
+            Запрос ``Select``, строки которого имеют вид
+            ``(Project, region_name, form_name, type_name, stage_name)``.
+        """
         return (
             select(
                 Project,
@@ -224,6 +317,23 @@ class ProjectRepository:
         stage: str,
         photo_tokens: list[str],
     ) -> ProjectDTO:
+        """Преобразовать ORM-модель проекта в DTO.
+
+        Args:
+            project: ORM-модель проекта.
+            region: Название региона.
+            legal_form: Название организационно-правовой формы.
+            activity_kind: Название вида деятельности.
+            stage: Название стадии проекта.
+            photo_tokens: Токены фотографий проекта в нужном порядке.
+
+        Returns:
+            DTO проекта.
+
+        Raises:
+            ValueError: Если статус проекта в БД не соответствует ни
+                одному значению ``ModerationStatus``.
+        """
         return ProjectDTO(
             id=project.project_id,
             author_user_id=project.author_id,
