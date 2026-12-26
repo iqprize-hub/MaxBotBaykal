@@ -90,6 +90,8 @@ def build_dispatcher(application, bot):
                 photos.append(token)
             elif attachment.type == "file" and token:
                 files.append(token)
+            elif attachment.type in ("link",):
+                continue
             else:
                 unsupported = True
         await application.handle(
